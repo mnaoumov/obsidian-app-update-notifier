@@ -87,7 +87,7 @@ export async function restoreDefaults(app: App): Promise<void> {
 /**
  * Runs a check now and opens the details, exactly as the command palette does.
  *
- * Manual equivalent: run the **`App Update Notifier`: Check for updates now** command.
+ * Manual equivalent: run the `App Update Notifier: Check for updates now` command.
  *
  * @param app - The Obsidian app.
  */
