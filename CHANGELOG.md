@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 1.2.0
+
+This release has 2 new features and 9 documentation changes. 7 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- show a mobile ribbon action while an update is available
+- optional wait before announcing a new release
+
+### Documentation
+
+- **demo-vault:** demonstrate the mobile ribbon action setting
+- **readme:** add the missing comma to the Debugging section
+- write command names as one code span
+- say the Open demo vault command is desktop-only
+- refresh the See also comparison and its search date
+- switch the README badge line to the listed-plugin set
+- **changelog:** regroup the published release notes for readers
+- make issue attachments optional and strongly encouraged
+- link to the Obsidian resources page
+
 ## 1.1.0
 
 This release has 1 new feature and 4 documentation changes. 8 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
