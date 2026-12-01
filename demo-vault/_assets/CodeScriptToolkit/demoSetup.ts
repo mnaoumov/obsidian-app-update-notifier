@@ -16,6 +16,7 @@ interface DemoSettingsPatch {
   readonly checkIntervalInMinutes?: number;
   readonly notifiedVersions?: Readonly<Record<string, string>>;
   readonly releaseWaitInDays?: number;
+  readonly shouldShowMobileRibbonAction?: boolean;
   readonly shouldShowStatusBarItem?: boolean;
   readonly shouldWatchInstallerStream?: boolean;
 }
@@ -79,6 +80,7 @@ export async function restoreDefaults(app: App): Promise<void> {
     betaStreamMode: 'auto',
     checkIntervalInMinutes: DEFAULT_CHECK_INTERVAL_IN_MINUTES,
     releaseWaitInDays: 0,
+    shouldShowMobileRibbonAction: true,
     shouldShowStatusBarItem: true,
     shouldWatchInstallerStream: true
   });
