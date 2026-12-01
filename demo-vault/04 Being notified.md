@@ -26,6 +26,26 @@ await require('/demoSetup.ts').changeSettings(app, { shouldShowStatusBarItem: tr
 
 On iOS the item is hidden whatever this setting says, because Obsidian publishes no release feed for iOS and the only honest thing the item could report there is "unknown".
 
+## The ribbon action on a phone or tablet
+
+Mobile Obsidian has no status bar, so there the plugin uses the ribbon instead. While an update is available, the ribbon menu carries an **Obsidian update available** entry that opens the same details panel. Once everything is up to date the entry is removed, not just hidden, so it never sits in the menu saying nothing.
+
+```code-button
+---
+caption: Turn the ribbon action off
+---
+await require('/demoSetup.ts').changeSettings(app, { shouldShowMobileRibbonAction: false });
+```
+
+```code-button
+---
+caption: Turn it back on
+---
+await require('/demoSetup.ts').changeSettings(app, { shouldShowMobileRibbonAction: true });
+```
+
+On desktop these buttons change nothing you can see, because desktop has the status bar item.
+
 ## One notice per version, ever
 
 When a check finds a version it has not told you about, it shows a single notice naming the version, linking its changelog, and offering the ways to take it. Then it writes that version down and never mentions it again — not on the next check, not after a restart, not after a reload. A release you have already been told about is not news.
