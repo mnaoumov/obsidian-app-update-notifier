@@ -40,7 +40,7 @@ interface MutablePlatform {
 }
 
 vi.mock('obsidian', async (importOriginal) => ({
-  ...await importOriginal<typeof import('obsidian')>(),
+  ...(await importOriginal<typeof import('obsidian')>()),
   Platform: {
     isAndroidApp: false,
     isDesktopApp: true
@@ -48,12 +48,12 @@ vi.mock('obsidian', async (importOriginal) => ({
 }));
 
 vi.mock('../sources/obsidian-metadata-api.ts', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../sources/obsidian-metadata-api.ts')>(),
+  ...(await importOriginal<typeof import('../sources/obsidian-metadata-api.ts')>()),
   fetchObsidianMetadata: vi.fn()
 }));
 
 vi.mock('../sources/obsidian-releases-api.ts', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../sources/obsidian-releases-api.ts')>(),
+  ...(await importOriginal<typeof import('../sources/obsidian-releases-api.ts')>()),
   fetchChangelogEntries: vi.fn(),
   fetchDesktopReleases: vi.fn(),
   fetchGitHubReleases: vi.fn()

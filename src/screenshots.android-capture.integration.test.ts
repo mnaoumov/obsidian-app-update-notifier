@@ -202,13 +202,13 @@ async function openDetailsPanel(): Promise<DetailsProbe> {
 
       const modalEl = document.querySelector(modalSelector);
       return {
-        actionsText: [...modalEl?.querySelectorAll('.app-update-notifier-actions') ?? []]
+        actionsText: [...(modalEl?.querySelectorAll('.app-update-notifier-actions') ?? [])]
           .map((el) => el.textContent)
           .join('\n'),
-        changelogLinkCount: [...modalEl?.querySelectorAll('a') ?? []]
+        changelogLinkCount: [...(modalEl?.querySelectorAll('a') ?? [])]
           .filter((el) => (el.getAttribute('href') ?? '').startsWith('https://obsidian.md/changelog'))
           .length,
-        streamHeadings: [...modalEl?.querySelectorAll('h3') ?? []].map((el) => el.textContent)
+        streamHeadings: [...(modalEl?.querySelectorAll('h3') ?? [])].map((el) => el.textContent)
       };
     },
     input: { modalSelector: MODAL_SELECTOR },

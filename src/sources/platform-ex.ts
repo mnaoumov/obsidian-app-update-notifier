@@ -103,5 +103,6 @@ export function getInstallerVersion(): null | string {
 }
 
 function getIpcRenderer(): null | typeof window.electron.ipcRenderer {
+  // eslint-disable-next-line obsidian-dev-toolkit/prefer-active-window -- Obsidian's preload exposes the `electron` bridge on the main window only.
   return Platform.isDesktopApp ? window.electron.ipcRenderer : null;
 }
