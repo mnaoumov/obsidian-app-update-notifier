@@ -27,7 +27,7 @@ import {
 import { showUpdateDetails } from './update-details-modal.ts';
 
 vi.mock('@mnaoumov/obsidian-lib/modals/modal', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@mnaoumov/obsidian-lib/modals/modal')>(),
+  ...(await importOriginal<typeof import('@mnaoumov/obsidian-lib/modals/modal')>()),
   showModal: vi.fn()
 }));
 
@@ -40,7 +40,7 @@ vi.mock('../sources/platform-ex.ts', () => ({
  * is also what keeps the unit suite from ever reaching the network.
  */
 vi.mock('../sources/electron-releases-api.ts', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../sources/electron-releases-api.ts')>(),
+  ...(await importOriginal<typeof import('../sources/electron-releases-api.ts')>()),
   fetchElectronStableVersions: vi.fn()
 }));
 
@@ -202,9 +202,11 @@ describe('when there are streams to show', () => {
   });
 
   it('should offer the install route for a Catalyst update when the insider toggle is on, which implies a license', async () => {
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.Beta, true)], ELECTRON, {
-      ...DESKTOP,
-      isInsiderBuild: true
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.Beta, true)], {
+      platform: {
+        ...DESKTOP,
+        isInsiderBuild: true
+      }
     }));
 
     expect([...contentEl.querySelectorAll('a')].map((link) => link.textContent)).toContain('Update with new installer (recommended)');
@@ -226,9 +228,11 @@ describe('the Electron row', () => {
 
   it('should warn and offer the download when Electron is below the floor Obsidian itself checks', async () => {
     const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], {
-      ...ELECTRON,
-      currentVersion: '28.2.2',
-      isOutdated: true
+      electron: {
+        ...ELECTRON,
+        currentVersion: '28.2.2',
+        isOutdated: true
+      }
     }));
 
     expect(contentEl.textContent).toContain('which some Obsidian features require');
@@ -237,10 +241,12 @@ describe('the Electron row', () => {
 
   it('should name the floor the metadata feed supplied rather than the hard-coded one', async () => {
     const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], {
-      ...ELECTRON,
-      currentVersion: '29.0.0',
-      isOutdated: true,
-      minRecommendedVersion: '30.1.2'
+      electron: {
+        ...ELECTRON,
+        currentVersion: '29.0.0',
+        isOutdated: true,
+        minRecommendedVersion: '30.1.2'
+      }
     }));
 
     expect(contentEl.textContent).toContain('Below 30.1.2');
@@ -248,7 +254,7 @@ describe('the Electron row', () => {
   });
 
   it('should be absent on mobile, where there is no Electron', async () => {
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { ...ELECTRON, currentVersion: null }));
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, currentVersion: null } }));
     expect(contentEl.querySelector('.app-update-notifier-electron')).toBeNull();
   });
 
@@ -264,7 +270,7 @@ describe('the Electron row', () => {
   it('should list the releases in between once the newest installer\'s Electron is known', async () => {
     mockedFetchElectronStableVersions.mockResolvedValue(['34.5.8', '35.0.0', '35.1.0', '36.0.0']);
 
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { ...ELECTRON, targetVersion: '36.0.0' }));
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '36.0.0' } }));
     await waitForElectronSpan(contentEl);
 
     expect(contentEl.textContent).toContain('latest installer has Electron version 36.0.0');
@@ -279,7 +285,7 @@ describe('the Electron row', () => {
     // worse than none.
     mockedFetchElectronStableVersions.mockResolvedValue(['34.5.8']);
 
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { ...ELECTRON, targetVersion: '36.0.0' }));
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '36.0.0' } }));
     await waitForElectronSpan(contentEl);
 
     expect(contentEl.querySelector(':scope .app-update-notifier-electron-span details')).toBeNull();
@@ -290,7 +296,7 @@ describe('the Electron row', () => {
     const stableVersions = Array.from({ length: 40 }, (_value, index) => `${(35 + Math.floor(index / 10)).toString()}.0.${(index % 10).toString()}`);
     mockedFetchElectronStableVersions.mockResolvedValue(stableVersions);
 
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { ...ELECTRON, targetVersion: '38.0.9' }));
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '38.0.9' } }));
     await waitForElectronSpan(contentEl);
 
     expect(contentEl.textContent).toContain('more not listed');
@@ -299,7 +305,7 @@ describe('the Electron row', () => {
   it('should say so rather than break the panel when Electron\'s release index cannot be read', async () => {
     mockedFetchElectronStableVersions.mockRejectedValue(new Error('offline'));
 
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { ...ELECTRON, targetVersion: '36.0.0' }));
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '36.0.0' } }));
     await waitForElectronSpan(contentEl);
 
     expect(contentEl.textContent).toContain('Could not load the list of Electron releases in between');
@@ -315,7 +321,7 @@ describe('the Electron row', () => {
     const indexArrival = createDeferred<string[]>();
     mockedFetchElectronStableVersions.mockReturnValue(indexArrival.promise);
 
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { ...ELECTRON, targetVersion: '36.0.0' }));
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '36.0.0' } }));
     closeOpenedModal();
     indexArrival.resolve(['35.0.0', '36.0.0']);
     await indexArrival.promise;
@@ -327,7 +333,7 @@ describe('the Electron row', () => {
     const indexArrival = createDeferred<string[]>();
     mockedFetchElectronStableVersions.mockReturnValue(indexArrival.promise);
 
-    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { ...ELECTRON, targetVersion: '36.0.0' }));
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '36.0.0' } }));
     closeOpenedModal();
     indexArrival.reject(new Error('offline'));
     await expect(indexArrival.promise).rejects.toThrow('offline');
@@ -343,6 +349,11 @@ describe('closing', () => {
     expect(promiseResolve).toHaveBeenCalledOnce();
   });
 });
+
+interface CreateResultOptions {
+  readonly electron?: ElectronStatus;
+  readonly platform?: PlatformSnapshot;
+}
 
 interface Deferred<T> {
   readonly promise: Promise<T>;
@@ -373,11 +384,8 @@ function createDeferred<T>(): Deferred<T> {
   };
 }
 
-function createResult(
-  statuses: readonly ReleaseStreamStatus[],
-  electron: ElectronStatus = ELECTRON,
-  platform: PlatformSnapshot = DESKTOP
-): UpdateCheckResult {
+function createResult(statuses: readonly ReleaseStreamStatus[], options: CreateResultOptions = {}): UpdateCheckResult {
+  const { electron = ELECTRON, platform = DESKTOP } = options;
   return {
     checkedAtInMilliseconds: 1_756_000_000_000,
     electron,

@@ -30,7 +30,7 @@ interface MutablePlatform {
 }
 
 vi.mock('obsidian', async (importOriginal) => ({
-  ...await importOriginal<typeof import('obsidian')>(),
+  ...(await importOriginal<typeof import('obsidian')>()),
   Platform: {
     build: '',
     isAndroidApp: false,

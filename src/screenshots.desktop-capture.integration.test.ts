@@ -231,14 +231,14 @@ async function openDetailsPanel(): Promise<DetailsProbe> {
       await sleep(SETTLE_DELAY_IN_MILLISECONDS);
 
       const modalEl = document.querySelector(modalSelector);
-      const streamEls = [...modalEl?.querySelectorAll(streamSelector) ?? []];
+      const streamEls = [...(modalEl?.querySelectorAll(streamSelector) ?? [])];
       return {
         /*
          * Only the links INSIDE a stream section, which is where `appendUpdateActions` renders the update
          * routes; the panel's other anchors (the Electron span, the download page) are not routes.
          */
         actionLinkTexts: streamEls.flatMap((streamEl) => [...streamEl.querySelectorAll('a')].map((el) => el.textContent)),
-        changelogLinkCount: [...modalEl?.querySelectorAll('a') ?? []]
+        changelogLinkCount: [...(modalEl?.querySelectorAll('a') ?? [])]
           .filter((el) => (el.getAttribute('href') ?? '').startsWith('https://obsidian.md/changelog'))
           .length,
         statusBarText: observedStatusBarText,

@@ -100,7 +100,7 @@ describe('The routes offered for a real update', () => {
         const streams = streamEls.map((streamEl): StreamObservation => {
           const actionsEl = streamEl.querySelector(':scope .app-update-notifier-actions');
           return {
-            actionLinkTexts: [...actionsEl?.querySelectorAll(':scope a') ?? []].map((linkEl) => linkEl.textContent),
+            actionLinkTexts: [...(actionsEl?.querySelectorAll(':scope a') ?? [])].map((linkEl) => linkEl.textContent),
             actionsText: actionsEl?.textContent ?? '',
             hasActions: actionsEl !== null,
             heading: streamEl.querySelector(':scope h3')?.textContent ?? '',

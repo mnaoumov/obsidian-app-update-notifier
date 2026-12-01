@@ -121,6 +121,7 @@ function describeAutoUpdate(): string {
 
   // `disable-update` is read-only in this form. Never pass a second argument here — with one, the same
   // channel WRITES the setting.
+  // eslint-disable-next-line obsidian-dev-toolkit/prefer-active-window -- Obsidian's preload exposes the `electron` bridge on the main window only.
   return window.electron.ipcRenderer.sendSync('disable-update') ? 'off' : 'on';
 }
 
