@@ -218,6 +218,26 @@ class UpdateDetailsModal extends ModalBase<void> {
 }
 
 /**
+ * Describes the span in its disclosure summary.
+ *
+ * A collapsed span leads with the TOTAL, not with the number of links: "1 Electron release in between
+ * (one per major; 28 more not listed)" read as one release when 29 sit in between.
+ *
+ * @param span - The resolved span.
+ * @returns The summary text.
+ */
+export function describeElectronSpan(span: ElectronSpan): string {
+  const listedCount = span.listedVersions.length;
+
+  if (span.omittedCount === 0) {
+    return `${countReleases(listedCount)} in between`;
+  }
+
+  const totalCount = listedCount + span.omittedCount;
+  return `${countReleases(totalCount)} in between (listing ${listedCount.toString()}, the newest of each major; ${span.omittedCount.toString()} not listed)`;
+}
+
+/**
  * Shows the details of the last successful check — every watched stream, what is installed, what is
  * published, and where to read what changed.
  *
@@ -233,9 +253,8 @@ export async function showUpdateDetails(params: ShowUpdateDetailsParams): Promis
   );
 }
 
-function describeElectronSpan(span: ElectronSpan): string {
-  const listedText = `${span.listedVersions.length.toString()} Electron releases in between`;
-  return span.omittedCount === 0 ? listedText : `${listedText} (one per major; ${span.omittedCount.toString()} more not listed)`;
+function countReleases(count: number): string {
+  return `${count.toString()} Electron ${count === 1 ? 'release' : 'releases'}`;
 }
 
 function describeStatus(status: ReleaseStreamStatus): string {
