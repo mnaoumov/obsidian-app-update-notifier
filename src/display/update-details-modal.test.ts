@@ -20,6 +20,7 @@ import type {
 import type { UpdateCheckResult } from '../update-check/update-checker-component.ts';
 
 import { fetchElectronStableVersions } from '../sources/electron-releases-api.ts';
+import { openGeneralSettings } from '../sources/platform-ex.ts';
 import {
   MIN_RECOMMENDED_ELECTRON_VERSION,
   ReleaseStreamId
@@ -31,9 +32,15 @@ vi.mock('@mnaoumov/obsidian-lib/modals/modal', async (importOriginal) => ({
   showModal: vi.fn()
 }));
 
-vi.mock('../sources/platform-ex.ts', () => ({
-  getDownloadUrl: vi.fn(() => 'https://obsidian.md/download?os=win&arch=x64')
-}));
+vi.mock('../sources/platform-ex.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../sources/platform-ex.ts')>();
+  return {
+    ...original,
+    getDownloadUrl: vi.fn(() => 'https://obsidian.md/download?os=win&arch=x64'),
+    getUpdaterState: vi.fn(() => original.UpdaterState.Idle),
+    openGeneralSettings: vi.fn()
+  };
+});
 
 /**
  * Mocked because the real one fetches a 1.28 MB index. The modal is the ONLY caller, so mocking it here
@@ -176,15 +183,31 @@ describe('when there are streams to show', () => {
     expect(links.map((link) => link.textContent)).toContain('Changelog');
   });
 
-  it('should offer both install routes for an update on any stream', async () => {
-    // Superseded the old "download only for an installer update" rule. Replacing the installer is now
-    // offered for an APP update too, because it is the route that also moves Electron — and the app-only
-    // route is named beside it, so the choice is the reader's rather than the plugin's.
-    for (const streamId of [ReleaseStreamId.App, ReleaseStreamId.Installer]) {
-      const contentEl = await render(createResult([createStatus(streamId, true)]));
-      expect([...contentEl.querySelectorAll('a')].map((link) => link.textContent)).toContain('Update with new installer (recommended)');
-      expect(contentEl.textContent).toContain('Settings → General → Check for updates');
-    }
+  it('should offer both install routes for an app update when a newer installer is published', async () => {
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, true)], { isInstallerUpdateAvailable: true }));
+    expect(linkTexts(contentEl)).toContain('Update with new installer (recommended)');
+    expect(contentEl.textContent).toContain('Update app only, without installer: press Check for updates in Settings → General.');
+  });
+
+  it('should offer only the in-app route for an app update when the installer is up to date', async () => {
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, true)]));
+    expect(linkTexts(contentEl)).not.toContain('Update with new installer (recommended)');
+    expect(contentEl.textContent).toContain('Update in the app: press Check for updates in Settings → General.');
+  });
+
+  it('should offer the installer for an installer update', async () => {
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.Installer, true)], { isInstallerUpdateAvailable: true }));
+    expect(linkTexts(contentEl)).toContain('Update with new installer (recommended)');
+  });
+
+  it('should open Settings → General and close itself when the link is followed', async () => {
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, true)]));
+    const closeSpy = vi.spyOn(getOpenedModal(), 'close');
+
+    contentEl.querySelector<HTMLAnchorElement>('a.app-update-notifier-settings-link')?.click();
+
+    expect(vi.mocked(openGeneralSettings)).toHaveBeenCalledWith(app);
+    expect(closeSpy).toHaveBeenCalledOnce();
   });
 
   it('should offer no install route for a stream that is up to date', async () => {
@@ -201,15 +224,17 @@ describe('when there are streams to show', () => {
     expect(contentEl.textContent).not.toContain('you do not have');
   });
 
-  it('should offer the install route for a Catalyst update when the insider toggle is on, which implies a license', async () => {
+  it('should offer only the in-app route for a Catalyst update when the insider toggle is on, because a Catalyst build has no installer', async () => {
     const contentEl = await render(createResult([createStatus(ReleaseStreamId.Beta, true)], {
+      isInstallerUpdateAvailable: true,
       platform: {
         ...DESKTOP,
         isInsiderBuild: true
       }
     }));
 
-    expect([...contentEl.querySelectorAll('a')].map((link) => link.textContent)).toContain('Update with new installer (recommended)');
+    expect(linkTexts(contentEl)).not.toContain('Update with new installer (recommended)');
+    expect(contentEl.textContent).toContain('Update in the app: press Check for updates in Settings → General.');
     expect(contentEl.textContent).not.toContain('needs a Catalyst license');
   });
 
@@ -352,6 +377,7 @@ describe('closing', () => {
 
 interface CreateResultOptions {
   readonly electron?: ElectronStatus;
+  readonly isInstallerUpdateAvailable?: boolean;
   readonly platform?: PlatformSnapshot;
 }
 
@@ -385,10 +411,11 @@ function createDeferred<T>(): Deferred<T> {
 }
 
 function createResult(statuses: readonly ReleaseStreamStatus[], options: CreateResultOptions = {}): UpdateCheckResult {
-  const { electron = ELECTRON, platform = DESKTOP } = options;
+  const { electron = ELECTRON, isInstallerUpdateAvailable = false, platform = DESKTOP } = options;
   return {
     checkedAtInMilliseconds: 1_756_000_000_000,
     electron,
+    isInstallerUpdateAvailable,
     platform,
     statuses
   };
@@ -403,6 +430,17 @@ function createStatus(id: ReleaseStreamId, isUpdateAvailable: boolean, published
     latestVersion: '1.13.7',
     publishedAtInMilliseconds
   };
+}
+
+function getOpenedModal(): ModalBase<void> {
+  if (!openedModal) {
+    throw new Error('The modal was never created.');
+  }
+  return openedModal;
+}
+
+function linkTexts(contentEl: HTMLElement): (null | string)[] {
+  return [...contentEl.querySelectorAll('a')].map((link) => link.textContent);
 }
 
 async function render(result: null | UpdateCheckResult, releaseWaitInDays = 0): Promise<HTMLElement> {

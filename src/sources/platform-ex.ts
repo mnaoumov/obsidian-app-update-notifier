@@ -9,10 +9,34 @@
  * initialized to `''` (`app.js:40090-40091`), so an empty string means "not populated".
  */
 
+import type { App } from 'obsidian';
+
 import { getPlatformEx } from '@obsidian-typings/obsidian-public-latest/implementations';
 import { Platform } from 'obsidian';
 
+/**
+ * What Obsidian's own desktop updater has done since the app started. See {@link getUpdaterState}.
+ */
+export enum UpdaterState {
+  /**
+   * A new app bundle is downloaded and is installed by a relaunch.
+   */
+  Downloaded = 'downloaded',
+
+  /**
+   * Nothing is waiting: the app is current, or the updater has not found anything yet.
+   */
+  Idle = 'idle',
+
+  /**
+   * The updater found an update this installer is too old to take, so only a new installer brings it.
+   */
+  ManualRequired = 'manualRequired'
+}
+
 const DOWNLOAD_URL = 'https://obsidian.md/download';
+
+const GENERAL_SETTINGS_TAB_ID = 'about';
 
 /**
  * Obsidian maps Node's `process.platform` onto its own three-value `os` query parameter; anything it
@@ -100,6 +124,50 @@ export function getElectronVersion(): null | string {
  */
 export function getInstallerVersion(): null | string {
   return Platform.isDesktopApp ? getPlatformEx().build || null : null;
+}
+
+/**
+ * Reads what Obsidian's own updater has done since the app started.
+ *
+ * The main process keeps one string (obsidian.asar `main.js:5616-5621`) and answers it on the `update`
+ * channel (`main.js:6935`): `update-downloaded` once a new app bundle is on disk and waits for a
+ * relaunch, `update-manual-required` once the updater found an update this installer is too old to
+ * take, and `''` otherwise. `Settings → General` reads the same channel to choose between its
+ * `Relaunch` and `Check for updates` buttons (`app.js:162360-162404`), so the wording built from it
+ * names the button the reader will actually see.
+ *
+ * @returns The updater state, or `null` on mobile, where there is no such updater.
+ */
+export function getUpdaterState(): null | UpdaterState {
+  const ipcRenderer = getIpcRenderer();
+  if (!ipcRenderer) {
+    return null;
+  }
+
+  switch (ipcRenderer.sendSync('update')) {
+    case 'update-downloaded': {
+      return UpdaterState.Downloaded;
+    }
+    case 'update-manual-required': {
+      return UpdaterState.ManualRequired;
+    }
+    default: {
+      return UpdaterState.Idle;
+    }
+  }
+}
+
+/**
+ * Opens Obsidian's `Settings → General` tab, the one that holds its own update button.
+ *
+ * ⚠️ The tab's INTERNAL id is `about` (`app.js:162084`) while its DISPLAY name is "General". The plugin
+ * only opens the tab; the button on it stays the reader's to press.
+ *
+ * @param app - The Obsidian app.
+ */
+export function openGeneralSettings(app: App): void {
+  app.setting.open();
+  app.setting.openTabById(GENERAL_SETTINGS_TAB_ID);
 }
 
 function getIpcRenderer(): null | typeof window.electron.ipcRenderer {

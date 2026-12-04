@@ -8,15 +8,27 @@
  * goes back to look — the same person reads both, and two copies of this wording would drift.
  */
 
+import type { App } from 'obsidian';
+
 import type { ElectronStatus } from '../update-check/release-streams.ts';
 
-import { getDownloadUrl } from '../sources/platform-ex.ts';
+import {
+  getDownloadUrl,
+  getUpdaterState,
+  openGeneralSettings,
+  UpdaterState
+} from '../sources/platform-ex.ts';
 import { ReleaseStreamId } from '../update-check/release-streams.ts';
 
 /**
  * Options for {@link appendUpdateActions}.
  */
 export interface AppendUpdateActionsOptions {
+  /**
+   * The Obsidian app, which the `Settings → General` link opens the tab in.
+   */
+  readonly app: App;
+
   /**
    * What the check established about Electron.
    */
@@ -25,11 +37,10 @@ export interface AppendUpdateActionsOptions {
   /**
    * Whether this is the Electron desktop app.
    *
-   * The two install routes are a desktop shape — there is no installer on Android, and no
-   * {@link UPDATE_CHECK_PATH} either — so the routes are written per platform rather than once. The
-   * Catalyst gate reads it for the same reason and not as a second thought: its own
-   * {@link SETTINGS_GENERAL_PATH} is the same desktop tab, and mobile reaches the insider channel by a
-   * route that is not in the app at all.
+   * The install routes are a desktop shape — there is no installer on Android, and no
+   * `Settings → General` update button either — so the routes are written per platform rather than
+   * once. The Catalyst gate reads it for the same reason: its own `Settings → General` is the same
+   * desktop tab, and mobile reaches the insider channel by a route that is not in the app at all.
    */
   readonly isDesktopApp: boolean;
 
@@ -40,9 +51,26 @@ export interface AppendUpdateActionsOptions {
   readonly isInsiderBuild: boolean | null;
 
   /**
+   * Whether a newer installer than the running one is published, whether or not the installer stream
+   * is watched. It decides whether the app stream offers a new installer at all.
+   */
+  readonly isInstallerUpdateAvailable: boolean;
+
+  /**
+   * Called after the `Settings → General` link has opened the tab, so the details modal can close
+   * itself rather than stay behind the settings.
+   */
+  readonly onGeneralSettingsOpened?: () => void;
+
+  /**
    * Which stream the update is on.
    */
   readonly streamId: ReleaseStreamId;
+
+  /**
+   * The version being announced, or `null` when it is not known.
+   */
+  readonly version: null | string;
 }
 
 /**
@@ -58,27 +86,16 @@ export type UpdateActionsParent = DocumentFragment | HTMLElement;
 export const EARLY_ACCESS_URL = 'https://obsidian.md/help/early-access';
 
 /**
- * The path to Obsidian's own update check.
+ * The text of the link that opens Obsidian's `Settings → General` tab.
  *
- * ⚠️ The tab's INTERNAL id is `about` (`app.js:202140`) while its DISPLAY name is "General"
- * (`i18n.js`, `about.name`). This string is what the user reads, so it says General; any code that ever
- * navigates there programmatically must use `'about'`.
+ * ⚠️ The tab's INTERNAL id is `about` while its DISPLAY name is "General"; this is what the user reads,
+ * so it says General. {@link openGeneralSettings} carries the id.
  *
- * Deliberately a path rather than a button. Obsidian's own "Check for updates" button (`app.js:202542`
- * — NOT `:219139`, which is Community plugins) is wired to a module-private updater, so a plugin could
- * only press it by matching LOCALIZED button text in the DOM. Telling someone where it is works in
- * every language and cannot break.
- *
- * ⚠️ DESKTOP-ONLY, in both of its users. Mobile has no such tab — see `appendCatalystGate` and
- * `appendInstallRoutes` — so nothing this string appears in may be rendered where `isDesktopApp` is
- * false. Both call sites were fixed on 2026-09-20; a third must decide the same thing.
+ * ⚠️ DESKTOP-ONLY, in every user. Mobile has no such tab — see `appendCatalystGate` and
+ * `appendInstallRoutes` — so nothing this link appears in may be rendered where `isDesktopApp` is
+ * false.
  */
 const SETTINGS_GENERAL_PATH = 'Settings → General';
-
-/**
- * The full path to Obsidian's own update check, inside the tab {@link SETTINGS_GENERAL_PATH} names.
- */
-const UPDATE_CHECK_PATH = `${SETTINGS_GENERAL_PATH} → Check for updates`;
 
 /**
  * `obsidianmd/ui/sentence-case` cannot tell a UI path or a link label from a sentence that should
@@ -97,11 +114,11 @@ export function appendUpdateActions(parent: UpdateActionsParent, options: Append
   const container = parent.createDiv({ cls: 'app-update-notifier-actions' });
 
   if (options.streamId === ReleaseStreamId.Beta && options.isInsiderBuild !== true) {
-    appendCatalystGate(container, options.isDesktopApp);
+    appendCatalystGate(container, options);
     return;
   }
 
-  appendInstallRoutes(container, options.isDesktopApp);
+  appendInstallRoutes(container, options);
   appendElectronSentence(container, options.electron);
 }
 
@@ -115,8 +132,8 @@ export function appendUpdateActions(parent: UpdateActionsParent, options: Append
  * `checkIsInsiderBuild` answers `null` there, which is why the mobile sentence describes the channel
  * rather than telling anyone to go and get on it.
  *
- * ⚠️ {@link SETTINGS_GENERAL_PATH} is DESKTOP-ONLY, and not merely in wording. Verified 2026-09-20
- * against Obsidian's own {@link EARLY_ACCESS_URL} page: on desktop you sign in under
+ * ⚠️ `Settings → General` is DESKTOP-ONLY, and not merely in wording. Verified 2026-09-20 against
+ * Obsidian's own {@link EARLY_ACCESS_URL} page: on desktop you sign in under
  * `Settings → General → Account` and switch on early access under `Settings → General → App`, but
  * mobile has no such tab and no toggle at all. Its route is the Catalyst license, the Discord badge it
  * grants, and the insider channels' `#insider-welcome`, which carries "instructions for accessing your
@@ -126,13 +143,19 @@ export function appendUpdateActions(parent: UpdateActionsParent, options: Append
  * written down; it is the instructions, never the download.
  *
  * @param parent - What to render into.
- * @param isDesktopApp - Whether this is the Electron desktop app.
+ * @param options - The options.
  */
-function appendCatalystGate(parent: UpdateActionsParent, isDesktopApp: boolean): void {
-  const route = isDesktopApp
-    ? `with insider builds switched on in ${SETTINGS_GENERAL_PATH}`
-    : 'and the mobile download is reached through Obsidian\'s insider Discord channels rather than the app store';
-  parent.appendText(`${EMPTY}Installing this build needs a Catalyst license, ${route}.`);
+function appendCatalystGate(parent: UpdateActionsParent, options: AppendUpdateActionsOptions): void {
+  if (options.isDesktopApp) {
+    parent.appendText(`${EMPTY}Installing this build needs a Catalyst license, with insider builds switched on in `);
+    appendGeneralSettingsLink(parent, options);
+    parent.appendText('.');
+  } else {
+    parent.appendText(
+      `${EMPTY}Installing this build needs a Catalyst license, and the mobile download is reached through Obsidian's insider Discord channels rather than the app store.`
+    );
+  }
+
   parent.createEl('br');
   parent.createEl('a', {
     href: EARLY_ACCESS_URL,
@@ -162,25 +185,93 @@ function appendElectronSentence(parent: UpdateActionsParent, electron: ElectronS
 }
 
 /**
- * Appends the ways to take an update — TWO on desktop, ONE on mobile.
+ * Appends a link that opens Obsidian's `Settings → General` tab.
  *
- * ⚠️ Both desktop sentences are desktop-only IDEAS, not merely desktop-only wording. **There is no
- * installer on Android** — which is why the mobile details panel omits the installer stream entirely —
- * so offering to replace one is offering something that does not exist. And
- * {@link UPDATE_CHECK_PATH} is not a path a mobile reader can walk: Obsidian's own check-for-updates
- * button lives on the desktop About tab, and the Android app is updated by replacing the APK. Both were
- * rendered on mobile until 2026-09-20, in a frame the store listing already showed.
- *
- * Mobile gets one route rather than none, because {@link appendUpdateActions} is only reached for a
- * stream that HAS an update: a reader told one is available needs somewhere to go, and
- * {@link getDownloadUrl} already answers `?os=android`. It deliberately does NOT name the Play Store —
- * a sideloaded APK is this plugin's own audience, and the download page serves both readers.
+ * A link rather than a button that presses Obsidian's own: the plugin installs nothing, and the button
+ * on that tab stays the reader's to press.
  *
  * @param parent - What to render into.
- * @param isDesktopApp - Whether this is the Electron desktop app.
+ * @param options - The options.
  */
-function appendInstallRoutes(parent: UpdateActionsParent, isDesktopApp: boolean): void {
-  if (!isDesktopApp) {
+function appendGeneralSettingsLink(parent: UpdateActionsParent, options: AppendUpdateActionsOptions): void {
+  const linkEl = parent.createEl('a', {
+    cls: 'app-update-notifier-settings-link',
+    href: '#',
+    text: SETTINGS_GENERAL_PATH
+  });
+  linkEl.addEventListener('click', (clickEvent) => {
+    clickEvent.preventDefault();
+    openGeneralSettings(options.app);
+    options.onGeneralSettingsOpened?.();
+  });
+}
+
+/**
+ * Appends the in-app route: Obsidian's own updater, reached through `Settings → General`.
+ *
+ * The sentence names the button that tab shows NOW. Obsidian draws `Relaunch` once an update is
+ * downloaded and `Check for updates` otherwise (`app.js:162389-162404`), and it reads the same updater
+ * state this does. The downloaded version is named only on the stream the updater follows — the beta
+ * with the insider switch on, the app without it — because the updater does not say which version it
+ * downloaded, and on any other stream that version may not be the one announced.
+ *
+ * @param parent - What to render into.
+ * @param options - The options.
+ * @param updaterState - The updater state.
+ * @param isAlternative - Whether the installer link is rendered above it, which makes this route the
+ * app-only alternative.
+ */
+function appendInAppRoute(
+  parent: UpdateActionsParent,
+  options: AppendUpdateActionsOptions,
+  updaterState: null | UpdaterState,
+  isAlternative: boolean
+): void {
+  if (updaterState === UpdaterState.Downloaded) {
+    const isFollowedStream = options.streamId === (options.isInsiderBuild === true ? ReleaseStreamId.Beta : ReleaseStreamId.App);
+    const what = isFollowedStream && options.version !== null ? options.version : 'An update';
+    parent.appendText(`${what} is downloaded. To install it, press Relaunch in `);
+    appendGeneralSettingsLink(parent, options);
+    parent.appendText('.');
+    return;
+  }
+
+  const lead = isAlternative ? 'Update app only, without installer' : 'Update in the app';
+  parent.appendText(`${lead}: press Check for updates in `);
+  appendGeneralSettingsLink(parent, options);
+  parent.appendText('.');
+}
+
+function appendInstallerLink(parent: UpdateActionsParent): void {
+  parent.createEl('a', {
+    href: getDownloadUrl(),
+    text: 'Update with new installer (recommended)'
+  });
+}
+
+/**
+ * Appends the ways to take an update.
+ *
+ * On desktop the routes depend on the stream:
+ * - The installer stream is taken only by a new installer.
+ * - The beta stream has NO installer: `desktop-releases.json` carries a Catalyst build only as an
+ * `.asar.gz`, and `obsidianmd/obsidian-releases` publishes no release for it, so the download page
+ * would install the public build again. It is taken in the app only.
+ * - The app stream offers a new installer only when one newer than the running installer exists, or
+ * when the updater has said this installer is too old to take the update; otherwise the app is
+ * updated in the app.
+ *
+ * ⚠️ On mobile there is **no installer** and no `Settings → General` update button, so mobile gets one
+ * route rather than none, because {@link appendUpdateActions} is only reached for a stream that HAS an
+ * update: a reader told one is available needs somewhere to go, and {@link getDownloadUrl} already
+ * answers `?os=android`. It deliberately does NOT name the Play Store — a sideloaded APK is this
+ * plugin's own audience, and the download page serves both readers.
+ *
+ * @param parent - What to render into.
+ * @param options - The options.
+ */
+function appendInstallRoutes(parent: UpdateActionsParent, options: AppendUpdateActionsOptions): void {
+  if (!options.isDesktopApp) {
     parent.createEl('a', {
       href: getDownloadUrl(),
       text: 'Update Obsidian'
@@ -188,10 +279,25 @@ function appendInstallRoutes(parent: UpdateActionsParent, isDesktopApp: boolean)
     return;
   }
 
-  parent.createEl('a', {
-    href: getDownloadUrl(),
-    text: 'Update with new installer (recommended)'
-  });
-  parent.createEl('br');
-  parent.appendText(`${EMPTY}Update app only, without installer: ${UPDATE_CHECK_PATH}`);
+  if (options.streamId === ReleaseStreamId.Installer) {
+    appendInstallerLink(parent);
+    return;
+  }
+
+  const updaterState = getUpdaterState();
+
+  if (options.streamId === ReleaseStreamId.App && updaterState === UpdaterState.ManualRequired) {
+    appendInstallerLink(parent);
+    parent.createEl('br');
+    parent.appendText('Obsidian cannot update the app without a new installer.');
+    return;
+  }
+
+  const shouldOfferInstaller = options.streamId === ReleaseStreamId.App && options.isInstallerUpdateAvailable;
+  if (shouldOfferInstaller) {
+    appendInstallerLink(parent);
+    parent.createEl('br');
+  }
+
+  appendInAppRoute(parent, options, updaterState, shouldOfferInstaller);
 }

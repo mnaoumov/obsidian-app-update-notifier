@@ -1,3 +1,6 @@
+import type { App } from 'obsidian';
+
+import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import {
   beforeEach,
   describe,
@@ -7,7 +10,13 @@ import {
 } from 'vitest';
 
 import type { ElectronStatus } from '../update-check/release-streams.ts';
+import type { AppendUpdateActionsOptions } from './update-actions.ts';
 
+import {
+  getUpdaterState,
+  openGeneralSettings,
+  UpdaterState
+} from '../sources/platform-ex.ts';
 import {
   MIN_RECOMMENDED_ELECTRON_VERSION,
   ReleaseStreamId
@@ -18,15 +27,20 @@ import {
 } from './update-actions.ts';
 
 const DOWNLOAD_URL = 'https://obsidian.md/download?os=win&arch=x64';
+const INSTALLER_LINK_TEXT = 'Update with new installer (recommended)';
 
-vi.mock('../sources/platform-ex.ts', () => ({
-  getDownloadUrl: vi.fn(() => DOWNLOAD_URL)
+vi.mock('../sources/platform-ex.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../sources/platform-ex.ts')>()),
+  getDownloadUrl: vi.fn(() => DOWNLOAD_URL),
+  getUpdaterState: vi.fn(),
+  openGeneralSettings: vi.fn()
 }));
 
-/**
- * What the Electron half looks like TODAY: `targetVersion` is `null` for every current Obsidian,
- * because the metadata feed's `runtimeVersions` is absent for every 1.13.x.
- */
+const mockedGetUpdaterState = vi.mocked(getUpdaterState);
+const mockedOpenGeneralSettings = vi.mocked(openGeneralSettings);
+
+const app = castTo<App>({});
+
 const ELECTRON: ElectronStatus = {
   currentVersion: '34.5.8',
   isOutdated: false,
@@ -38,48 +52,124 @@ let containerEl: HTMLElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedGetUpdaterState.mockReturnValue(UpdaterState.Idle);
   containerEl = createDiv();
 });
 
-describe('the install routes', () => {
-  it.each([ReleaseStreamId.App, ReleaseStreamId.Installer])('should offer both routes on the %s stream', (streamId) => {
-    render(streamId);
+describe('the installer stream', () => {
+  it('should offer the new installer and nothing else, because the app updater does not replace an installer', () => {
+    render({ streamId: ReleaseStreamId.Installer });
 
-    const link = containerEl.querySelector('a');
-    expect(link?.textContent).toBe('Update with new installer (recommended)');
-    expect(link?.getAttribute('href')).toBe(DOWNLOAD_URL);
-    expect(containerEl.textContent).toContain('Update app only, without installer: Settings → General → Check for updates');
+    expect(linkTexts()).toStrictEqual([INSTALLER_LINK_TEXT]);
+    expect(containerEl.querySelector('a')?.getAttribute('href')).toBe(DOWNLOAD_URL);
+    expect(containerEl.textContent).not.toContain('Check for updates');
+  });
+});
+
+describe('the app stream', () => {
+  it('should offer both routes when a newer installer is published', () => {
+    render({ isInstallerUpdateAvailable: true, streamId: ReleaseStreamId.App });
+
+    expect(linkTexts()).toStrictEqual([INSTALLER_LINK_TEXT, 'Settings → General']);
+    expect(containerEl.textContent).toContain('Update app only, without installer: press Check for updates in Settings → General.');
+  });
+
+  it('should offer only the in-app route when the installer is up to date, because the download page would reinstall the same installer', () => {
+    render({ isInstallerUpdateAvailable: false, streamId: ReleaseStreamId.App });
+
+    expect(linkTexts()).toStrictEqual(['Settings → General']);
+    expect(containerEl.textContent).toContain('Update in the app: press Check for updates in Settings → General.');
+    expect(containerEl.textContent).not.toContain('installer');
+  });
+
+  it('should offer only the installer when the updater says this installer is too old to take the update', () => {
+    mockedGetUpdaterState.mockReturnValue(UpdaterState.ManualRequired);
+    render({ isInstallerUpdateAvailable: false, streamId: ReleaseStreamId.App });
+
+    expect(linkTexts()).toStrictEqual([INSTALLER_LINK_TEXT]);
+    expect(containerEl.textContent).toContain('Obsidian cannot update the app without a new installer.');
+  });
+
+  it('should name the Relaunch button and the version once the update is downloaded', () => {
+    mockedGetUpdaterState.mockReturnValue(UpdaterState.Downloaded);
+    render({ streamId: ReleaseStreamId.App, version: '1.15.2' });
+
+    expect(containerEl.textContent).toContain('1.15.2 is downloaded. To install it, press Relaunch in Settings → General.');
+    expect(containerEl.textContent).not.toContain('Check for updates');
+  });
+
+  it('should not name the version when the updater follows the insider channel, whose download may be another version', () => {
+    mockedGetUpdaterState.mockReturnValue(UpdaterState.Downloaded);
+    render({ isInsiderBuild: true, streamId: ReleaseStreamId.App, version: '1.15.2' });
+
+    expect(containerEl.textContent).toContain('An update is downloaded. To install it, press Relaunch in Settings → General.');
+    expect(containerEl.textContent).not.toContain('1.15.2');
+  });
+});
+
+describe('the beta stream with the insider switch on', () => {
+  it.each([true, false])('should never offer an installer, which a Catalyst build does not have (installer behind: %s)', (isInstallerUpdateAvailable) => {
+    render({ isInsiderBuild: true, isInstallerUpdateAvailable, streamId: ReleaseStreamId.Beta, version: '1.16.0' });
+
+    expect(linkTexts()).toStrictEqual(['Settings → General']);
+    expect(containerEl.textContent).not.toContain('installer');
+    expect(containerEl.textContent).toContain('Update in the app: press Check for updates in Settings → General.');
+  });
+
+  it('should say relaunch to install the version once it is downloaded', () => {
+    mockedGetUpdaterState.mockReturnValue(UpdaterState.Downloaded);
+    render({ isInsiderBuild: true, streamId: ReleaseStreamId.Beta, version: '1.16.0' });
+
+    expect(containerEl.textContent).toContain('1.16.0 is downloaded. To install it, press Relaunch in Settings → General.');
+  });
+
+  it('should not offer an installer even when the updater asks for one, because there is none for this build', () => {
+    mockedGetUpdaterState.mockReturnValue(UpdaterState.ManualRequired);
+    render({ isInsiderBuild: true, streamId: ReleaseStreamId.Beta, version: '1.16.0' });
+
+    expect(linkTexts()).toStrictEqual(['Settings → General']);
+  });
+});
+
+describe('the Settings → General link', () => {
+  it('should open the tab and tell the caller, without following an href', () => {
+    const onGeneralSettingsOpened = vi.fn();
+    render({ onGeneralSettingsOpened, streamId: ReleaseStreamId.App });
+
+    const linkEl = settingsLink();
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+    linkEl.dispatchEvent(clickEvent);
+
+    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(mockedOpenGeneralSettings).toHaveBeenCalledWith(app);
+    expect(onGeneralSettingsOpened).toHaveBeenCalledOnce();
+  });
+
+  it('should work with no callback, as in a notice', () => {
+    render({ streamId: ReleaseStreamId.App });
+
+    settingsLink().click();
+
+    expect(mockedOpenGeneralSettings).toHaveBeenCalledWith(app);
   });
 
   it('should name the tab by its DISPLAY name, not its internal id', () => {
-    // The tab's id is `about` (`app.js:202140`); "General" is what the user actually reads on the
-    // Settings sidebar. Naming the id would send someone looking for a tab that is not there.
-    render(ReleaseStreamId.App);
+    render({ streamId: ReleaseStreamId.App });
 
-    expect(containerEl.textContent).toContain('Settings → General');
+    expect(settingsLink().textContent).toBe('Settings → General');
     expect(containerEl.textContent).not.toContain('about');
   });
 
   it('should render into a DocumentFragment as readily as an element, because a Notice is built from one', () => {
     const fragment = createFragment();
-    appendUpdateActions(fragment, {
-      electron: ELECTRON,
-      isDesktopApp: true,
-      isInsiderBuild: false,
-      streamId: ReleaseStreamId.App
-    });
+    appendUpdateActions(fragment, options({ isInstallerUpdateAvailable: true, streamId: ReleaseStreamId.App }));
 
-    expect(fragment.querySelector('a')?.textContent).toBe('Update with new installer (recommended)');
+    expect(fragment.querySelector('a')?.textContent).toBe(INSTALLER_LINK_TEXT);
   });
 });
 
 describe('the install routes on mobile', () => {
   it('should offer ONE route, because neither desktop sentence is true on a phone', () => {
-    /*
-     * There is no installer on Android — the mobile details panel omits the installer stream for that
-     * reason — and `Settings → General → Check for updates` is the DESKTOP About tab, which mobile does
-     * not have. Both were rendered on mobile until 2026-09-20, in a frame the store listing showed.
-     */
     renderMobile(ReleaseStreamId.App);
 
     const links = [...containerEl.querySelectorAll('a')];
@@ -87,64 +177,46 @@ describe('the install routes on mobile', () => {
     expect(links[0]?.getAttribute('href')).toBe(DOWNLOAD_URL);
     expect(containerEl.textContent).not.toContain('installer');
     expect(containerEl.textContent).not.toContain('Settings → General');
-  });
-
-  it('should still offer that route, rather than leaving an announced update with nowhere to go', () => {
-    // These actions are only ever rendered for a stream that HAS an update, so suppressing them on
-    // mobile would tell a reader an update exists and then offer nothing.
-    renderMobile(ReleaseStreamId.App);
-
-    expect(containerEl.querySelector('a')).not.toBeNull();
+    expect(mockedGetUpdaterState).not.toHaveBeenCalled();
   });
 });
 
 describe('the Catalyst gate', () => {
   it.each([
     ['the insider toggle is off', false],
-    ['the insider toggle cannot be read, as on mobile', null]
+    ['the insider toggle cannot be read', null]
   ])('should ask for a license when %s', (_description, isInsiderBuild) => {
-    render(ReleaseStreamId.Beta, ELECTRON, isInsiderBuild);
+    render({ isInsiderBuild, streamId: ReleaseStreamId.Beta });
 
     expect(containerEl.textContent).toContain('needs a Catalyst license');
-    expect(containerEl.querySelector('a')?.getAttribute('href')).toBe(EARLY_ACCESS_URL);
+    expect(containerEl.querySelector(`a[href="${CSS.escape(EARLY_ACCESS_URL)}"]`)).not.toBeNull();
   });
 
   it('should never claim the reader has no license, which the plugin cannot know', () => {
-    /*
-     * `insider-build` reading `false` is ambiguous: no license, OR licensed with the toggle off.
-     * Obsidian only hides and forces the toggle in the FIRST case (`app.js:202195-202197`), and the
-     * license itself lives on a module-private singleton with no supported read. So the sentence has to
-     * be true for both readers.
-     */
-    render(ReleaseStreamId.Beta, ELECTRON, false);
+    render({ isInsiderBuild: false, streamId: ReleaseStreamId.Beta });
 
     const text = containerEl.textContent;
     expect(text).not.toContain('you do not have');
     expect(text).not.toContain('You do not have');
-    expect(text).toContain('switched on in Settings → General');
+    expect(text).toContain('with insider builds switched on in Settings → General.');
   });
 
-  it('should offer the install route instead once the toggle is on, which implies a license', () => {
-    render(ReleaseStreamId.Beta, ELECTRON, true);
+  it('should make Settings → General a link that opens the tab', () => {
+    render({ isInsiderBuild: false, streamId: ReleaseStreamId.Beta });
 
-    expect(containerEl.textContent).not.toContain('needs a Catalyst license');
-    expect(containerEl.querySelector('a')?.textContent).toBe('Update with new installer (recommended)');
+    settingsLink().click();
+
+    expect(mockedOpenGeneralSettings).toHaveBeenCalledWith(app);
   });
 
   it('should not gate the other streams, which need no license at all', () => {
-    render(ReleaseStreamId.App, ELECTRON, false);
+    render({ isInsiderBuild: false, streamId: ReleaseStreamId.App });
     expect(containerEl.textContent).not.toContain('needs a Catalyst license');
   });
 });
 
 describe('the Catalyst gate on mobile', () => {
   it('should name the channel a phone can actually reach, not the desktop About tab', () => {
-    /*
-     * Verified 2026-09-20 against Obsidian's own early-access page: mobile has no insider toggle and no
-     * `Settings → General` tab to put one on. The route is the Catalyst license, the Discord badge it
-     * grants, and the insider channels — a TestFlight link on iOS, an APK on Android, both posted
-     * there. Until this was fixed the gate sent a mobile reader to a tab that does not exist.
-     */
     renderMobile(ReleaseStreamId.Beta);
 
     expect(containerEl.textContent).toContain('needs a Catalyst license');
@@ -159,24 +231,16 @@ describe('the Catalyst gate on mobile', () => {
     expect(links.map((link) => link.textContent)).toStrictEqual(['Read about Catalyst and early access']);
     expect(links[0]?.getAttribute('href')).toBe(EARLY_ACCESS_URL);
   });
-
-  it('should never claim the reader has no license here either, the toggle being unreadable on mobile', () => {
-    // `checkIsInsiderBuild` answers `null` on mobile, so this gate is the ONLY branch the beta stream can
-    // take there — including for someone already running an insider build. It describes the channel
-    // rather than telling that reader to go and get on it.
-    renderMobile(ReleaseStreamId.Beta);
-
-    const text = containerEl.textContent;
-    expect(text).not.toContain('you do not have');
-    expect(text).not.toContain('You do not have');
-  });
 });
 
 describe('the Electron sentence', () => {
   it('should name both versions when both are known', () => {
-    render(ReleaseStreamId.Installer, {
-      ...ELECTRON,
-      targetVersion: '39.8.3'
+    render({
+      electron: {
+        ...ELECTRON,
+        targetVersion: '39.8.3'
+      },
+      streamId: ReleaseStreamId.Installer
     });
 
     expect(containerEl.textContent).toContain('Your Electron version 34.5.8, latest installer has Electron version 39.8.3');
@@ -187,22 +251,36 @@ describe('the Electron sentence', () => {
     ['this is mobile, where there is no Electron', { currentVersion: null, targetVersion: '39.8.3' }],
     ['the newest installer would not move it', { targetVersion: '34.5.8' }]
   ])('should stay silent when %s', (_description, overrides) => {
-    render(ReleaseStreamId.Installer, {
-      ...ELECTRON,
-      ...overrides
+    render({
+      electron: {
+        ...ELECTRON,
+        ...overrides
+      },
+      streamId: ReleaseStreamId.Installer
     });
 
     expect(containerEl.textContent).not.toContain('latest installer has Electron version');
   });
 });
 
-function render(streamId: ReleaseStreamId, electron: ElectronStatus = ELECTRON, isInsiderBuild: boolean | null = false): void {
-  appendUpdateActions(containerEl, {
-    electron,
+function linkTexts(): (null | string)[] {
+  return [...containerEl.querySelectorAll('a')].map((link) => link.textContent);
+}
+
+function options(overrides: Partial<AppendUpdateActionsOptions> & Pick<AppendUpdateActionsOptions, 'streamId'>): AppendUpdateActionsOptions {
+  return {
+    app,
+    electron: ELECTRON,
     isDesktopApp: true,
-    isInsiderBuild,
-    streamId
-  });
+    isInsiderBuild: false,
+    isInstallerUpdateAvailable: false,
+    version: '1.15.1',
+    ...overrides
+  };
+}
+
+function render(overrides: Partial<AppendUpdateActionsOptions> & Pick<AppendUpdateActionsOptions, 'streamId'>): void {
+  appendUpdateActions(containerEl, options(overrides));
 }
 
 /**
@@ -211,7 +289,7 @@ function render(streamId: ReleaseStreamId, electron: ElectronStatus = ELECTRON, 
  * @param streamId - Which stream's routes to render.
  */
 function renderMobile(streamId: ReleaseStreamId): void {
-  appendUpdateActions(containerEl, {
+  render({
     electron: {
       ...ELECTRON,
       currentVersion: null
@@ -220,4 +298,12 @@ function renderMobile(streamId: ReleaseStreamId): void {
     isInsiderBuild: null,
     streamId
   });
+}
+
+function settingsLink(): HTMLAnchorElement {
+  const linkEl = containerEl.querySelector<HTMLAnchorElement>('a.app-update-notifier-settings-link');
+  if (!linkEl) {
+    throw new Error('The Settings → General link was not rendered.');
+  }
+  return linkEl;
 }

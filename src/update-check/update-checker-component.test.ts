@@ -64,7 +64,14 @@ vi.mock('../sources/platform-ex.ts', () => ({
   getAppVersion: vi.fn(),
   getDownloadUrl: vi.fn(() => 'https://obsidian.md/download?os=win&arch=x64'),
   getElectronVersion: vi.fn(),
-  getInstallerVersion: vi.fn()
+  getInstallerVersion: vi.fn(),
+  getUpdaterState: vi.fn(() => 'idle'),
+  openGeneralSettings: vi.fn(),
+  UpdaterState: {
+    Downloaded: 'downloaded',
+    Idle: 'idle',
+    ManualRequired: 'manualRequired'
+  }
 }));
 
 const DESKTOP_CHANGELOG_URL = 'https://obsidian.md/changelog/2026-08-12-desktop-v1.13.7/';
@@ -282,6 +289,24 @@ describe('which streams are watched', () => {
     await component.check();
 
     expect(component.lastResult?.statuses.map((status) => status.id)).not.toContain(ReleaseStreamId.Installer);
+  });
+
+  it('should still record whether the installer is behind when its stream is switched off, because the app stream\'s routes depend on it', async () => {
+    settings.shouldWatchInstallerStream = false;
+    const component = createComponent();
+
+    await component.check();
+
+    expect(component.lastResult?.isInstallerUpdateAvailable).toBe(true);
+  });
+
+  it('should record an up-to-date installer as such', async () => {
+    vi.mocked(getInstallerVersion).mockReturnValue('1.13.7');
+    const component = createComponent();
+
+    await component.check();
+
+    expect(component.lastResult?.isInstallerUpdateAvailable).toBe(false);
   });
 
   it('should drop the installer stream on mobile whatever the setting says', async () => {

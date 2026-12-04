@@ -14,9 +14,9 @@ import {
  * it — replace the installer, or let Obsidian replace the app bundle alone.
  *
  * Cross-platform because the routes DIFFER by platform and each half has to be driven where it renders.
- * Desktop offers two — replace the installer, or let Obsidian replace the app bundle alone. Mobile
- * offers one `Update Obsidian` link, because neither desktop sentence is true on a phone: there is no
- * installer on Android, and `Settings → General → Check for updates` is the desktop About tab. Both were
+ * Desktop offers a new installer, Obsidian's own app updater in `Settings → General`, or both, by stream.
+ * Mobile offers one `Update Obsidian` link, because neither desktop route is true on a phone: there is no
+ * installer on Android, and `Settings → General` with its update button is the desktop About tab. Both were
  * rendered on mobile until 2026-09-20, and this suite asserted them there. The Catalyst gate named the
  * same desktop tab and was fixed the same day; its mobile wording is covered by the unit tests, because
  * the beta stream is only watched on a phone when `betaStreamMode` is set to `always`.
@@ -190,10 +190,26 @@ describe('The routes offered for a real update', () => {
         continue;
       }
 
-      expect(stream.actionLinkTexts).toContain('Update with new installer (recommended)');
-      // A path rather than a button: the app's own Check for updates is wired to a module-private
-      // updater, reachable only by matching localized button text in the DOM.
-      expect(stream.actionsText).toContain('Settings → General → Check for updates');
+      // The installer stream is taken by a new installer only; Obsidian's app updater does not
+      // replace an installer, so naming it there would send the reader nowhere.
+      if (stream.heading === 'Installer') {
+        expect(stream.actionLinkTexts).toStrictEqual(['Update with new installer (recommended)']);
+        continue;
+      }
+
+      /*
+       * The app stream always names Obsidian's own updater, by the button `Settings → General` shows
+       * in the updater's current state, behind a link that opens the tab — unless the updater has said
+       * this installer is too old to take the update. The new installer is offered beside it only when
+       * one newer than the running installer is published, which this live test cannot fix in place.
+       */
+      if (stream.actionsText.includes('without a new installer')) {
+        expect(stream.actionLinkTexts).toStrictEqual(['Update with new installer (recommended)']);
+        continue;
+      }
+
+      expect(stream.actionLinkTexts).toContain('Settings → General');
+      expect(stream.actionsText).toMatch(/press (?:Check for updates|Relaunch) in Settings → General\./u);
     }
 
     /*
