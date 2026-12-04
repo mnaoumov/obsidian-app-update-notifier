@@ -203,10 +203,16 @@ class UpdateDetailsModal extends ModalBase<void> {
     // The install routes carry the download link for every stream, so the Installer stream's own
     // `Download` link would now be the same link twice in one section.
     appendUpdateActions(container, {
+      app: this.app,
       electron: result.electron,
       isDesktopApp: result.platform.isDesktopApp,
       isInsiderBuild: result.platform.isInsiderBuild,
-      streamId: status.id
+      isInstallerUpdateAvailable: result.isInstallerUpdateAvailable,
+      onGeneralSettingsOpened: () => {
+        this.close();
+      },
+      streamId: status.id,
+      version: status.latestVersion
     });
   }
 }

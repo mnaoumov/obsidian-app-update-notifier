@@ -55,6 +55,13 @@ export interface UpdateCheckResult {
   readonly electron: ElectronStatus;
 
   /**
+   * Whether a newer desktop installer than the running one is published. Resolved whether or not the
+   * installer stream is being watched, because the app stream's routes offer a new installer only when
+   * there is one.
+   */
+  readonly isInstallerUpdateAvailable: boolean;
+
+  /**
    * The platform state the check was resolved against.
    */
   readonly platform: PlatformSnapshot;
@@ -141,15 +148,17 @@ export class UpdateCheckerComponent extends ComponentEx {
       const platform = readPlatformSnapshot();
       const statuses = this.resolveStatuses(feeds, platform);
       const electron = resolveElectronStatus(feeds, platform);
+      const isInstallerUpdateAvailable = resolveInstallerStreamStatus(feeds, platform).isUpdateAvailable;
 
       this._lastResult = {
         checkedAtInMilliseconds: Date.now(),
         electron,
+        isInstallerUpdateAvailable,
         platform,
         statuses
       };
 
-      await this.notifyNewVersions(statuses, electron, platform);
+      await this.notifyNewVersions(this._lastResult);
       this.fireResultChanged();
     } catch (error) {
       this._debugger('Update check failed', error);
@@ -182,10 +191,10 @@ export class UpdateCheckerComponent extends ComponentEx {
     }
   }
 
-  private async notifyNewVersions(statuses: readonly ReleaseStreamStatus[], electron: ElectronStatus, platform: PlatformSnapshot): Promise<void> {
+  private async notifyNewVersions(result: UpdateCheckResult): Promise<void> {
     const nowInMilliseconds = Date.now();
 
-    for (const status of statuses) {
+    for (const status of result.statuses) {
       // A release held by the release wait is not recorded as notified, so the first check after its
       // wait ends announces it.
       if (
@@ -197,7 +206,7 @@ export class UpdateCheckerComponent extends ComponentEx {
         continue;
       }
 
-      this.pluginNoticeComponent.showNotice(createUpdateNoticeFragment(status, status.latestVersion, electron, platform));
+      this.pluginNoticeComponent.showNotice(createUpdateNoticeFragment(this.app, status, status.latestVersion, result));
       await this.pluginSettingsComponent.recordNotified(status.id, status.latestVersion);
     }
   }
@@ -244,22 +253,23 @@ export class UpdateCheckerComponent extends ComponentEx {
  * The links inside need no dismissal guard. A `Notice`'s dismiss is a bubble-phase
  * handler a child click reaches, so an interactive child needs `stopPropagation()` — but that is for
  * BUTTONS, which must leave the notice standing. These are links: following one navigates away, and the
- * notice closing behind it is the correct outcome. The "update app only" route is deliberately a path
- * the reader follows, not a button (see `update-actions.ts`), so nothing here has to stay open.
+ * notice closing behind it is the correct outcome. The in-app route is a link that opens
+ * `Settings → General`, not a button that presses Obsidian's own (see `update-actions.ts`), so nothing
+ * here has to stay open.
  *
+ * @param app - The Obsidian app, which the `Settings → General` link opens the tab in.
  * @param status - The stream status being announced.
  * @param version - The version being announced.
- * @param electron - What the check established about Electron.
- * @param platform - The platform the check was resolved against. Passed whole rather than as the one
- * field it used to need: the routes are platform-shaped as well as the Catalyst gate is, so both reads
- * come from the same snapshot the statuses were resolved from.
+ * @param result - The check being announced. Passed whole: the routes are platform-shaped and depend
+ * on whether the installer is behind as well as the Catalyst gate does, so every read comes from the
+ * same snapshot the statuses were resolved from.
  * @returns The notice fragment.
  */
 function createUpdateNoticeFragment(
+  app: App,
   status: ReleaseStreamStatus,
   version: string,
-  electron: ElectronStatus,
-  platform: PlatformSnapshot
+  result: UpdateCheckResult
 ): DocumentFragment {
   return createFragment((f) => {
     f.appendText(createUpdateNoticeText(status, version));
@@ -269,10 +279,13 @@ function createUpdateNoticeFragment(
       text: 'Read the changelog'
     });
     appendUpdateActions(f, {
-      electron,
-      isDesktopApp: platform.isDesktopApp,
-      isInsiderBuild: platform.isInsiderBuild,
-      streamId: status.id
+      app,
+      electron: result.electron,
+      isDesktopApp: result.platform.isDesktopApp,
+      isInsiderBuild: result.platform.isInsiderBuild,
+      isInstallerUpdateAvailable: result.isInstallerUpdateAvailable,
+      streamId: status.id,
+      version
     });
   });
 }

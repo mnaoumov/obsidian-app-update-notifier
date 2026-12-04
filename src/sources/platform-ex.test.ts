@@ -1,3 +1,5 @@
+import type { App } from 'obsidian';
+
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { Platform } from 'obsidian';
 import {
@@ -15,7 +17,10 @@ import {
   getAppVersion,
   getDownloadUrl,
   getElectronVersion,
-  getInstallerVersion
+  getInstallerVersion,
+  getUpdaterState,
+  openGeneralSettings,
+  UpdaterState
 } from './platform-ex.ts';
 
 interface MutablePlatform {
@@ -169,6 +174,37 @@ describe('checkIsInsiderBuild', () => {
     platform.isDesktopApp = false;
     expect(checkIsInsiderBuild()).toBeNull();
     expect(sendSync).not.toHaveBeenCalled();
+  });
+});
+
+describe('getUpdaterState', () => {
+  it.each([
+    ['update-downloaded', UpdaterState.Downloaded],
+    ['update-manual-required', UpdaterState.ManualRequired],
+    ['', UpdaterState.Idle]
+  ])('should read %j from the update channel as %s', (raw: string, expected: UpdaterState) => {
+    sendSync.mockReturnValue(raw);
+    expect(getUpdaterState()).toBe(expected);
+    expect(sendSync).toHaveBeenCalledWith('update');
+  });
+
+  it('should not apply on mobile', () => {
+    platform.isDesktopApp = false;
+    expect(getUpdaterState()).toBeNull();
+    expect(sendSync).not.toHaveBeenCalled();
+  });
+});
+
+describe('openGeneralSettings', () => {
+  it('should open the settings on the tab whose internal id is about, which the user reads as General', () => {
+    const setting = {
+      open: vi.fn(),
+      openTabById: vi.fn()
+    };
+    openGeneralSettings(castTo<App>({ setting }));
+
+    expect(setting.open).toHaveBeenCalledOnce();
+    expect(setting.openTabById).toHaveBeenCalledWith('about');
   });
 });
 
