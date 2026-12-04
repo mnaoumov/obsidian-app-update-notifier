@@ -25,7 +25,10 @@ import {
   MIN_RECOMMENDED_ELECTRON_VERSION,
   ReleaseStreamId
 } from '../update-check/release-streams.ts';
-import { showUpdateDetails } from './update-details-modal.ts';
+import {
+  describeElectronSpan,
+  showUpdateDetails
+} from './update-details-modal.ts';
 
 vi.mock('@mnaoumov/obsidian-lib/modals/modal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mnaoumov/obsidian-lib/modals/modal')>()),
@@ -324,7 +327,29 @@ describe('the Electron row', () => {
     const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '38.0.9' } }));
     await waitForElectronSpan(contentEl);
 
-    expect(contentEl.textContent).toContain('more not listed');
+    expect(contentEl.textContent).toContain('40 Electron releases in between (listing 4, the newest of each major; 36 not listed)');
+  });
+
+  describe('describeElectronSpan', () => {
+    it('should say "release" for a single listed release', () => {
+      expect(describeElectronSpan({ listedVersions: ['36.0.0'], omittedCount: 0 })).toBe('1 Electron release in between');
+    });
+
+    it('should say "releases" for several listed releases', () => {
+      expect(describeElectronSpan({ listedVersions: ['35.0.0', '36.0.0'], omittedCount: 0 })).toBe('2 Electron releases in between');
+    });
+
+    it('should lead a collapsed span of one major with the total, not the single link', () => {
+      expect(describeElectronSpan({ listedVersions: ['39.8.3'], omittedCount: 28 })).toBe(
+        '29 Electron releases in between (listing 1, the newest of each major; 28 not listed)'
+      );
+    });
+
+    it('should lead a collapsed span of several majors with the total', () => {
+      expect(describeElectronSpan({ listedVersions: ['37.0.9', '38.0.9'], omittedCount: 18 })).toBe(
+        '20 Electron releases in between (listing 2, the newest of each major; 18 not listed)'
+      );
+    });
   });
 
   it('should say so rather than break the panel when Electron\'s release index cannot be read', async () => {
