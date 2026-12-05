@@ -85,18 +85,18 @@ vi.mock('./display/mobile-ribbon-action-component.ts', async () => {
   return { MobileRibbonActionComponent };
 });
 
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { Platform } from 'obsidian';
 
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { MobileRibbonActionComponent } from './display/mobile-ribbon-action-component.ts';
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { StatusBarComponent } from './display/status-bar-component.ts';
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { Plugin } from './plugin.ts';
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { PluginSettingsComponent } from './settings/plugin-settings-component.ts';
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { UpdateCheckerComponent } from './update-check/update-checker-component.ts';
 
 const PLUGIN_MANIFEST: PluginManifest = {
