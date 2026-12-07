@@ -14,8 +14,20 @@ import { defineObsidianPluginVitestConfig } from '@mnaoumov/obsidian-dev-toolkit
  * run does. Folding them into the standard projects would rewrite ten PNGs on
  * every run and dirty the tree mid-release.
  */
-const DESKTOP_CAPTURE_TEST_FILES = 'src/**/*.desktop-capture.integration.test.ts';
+const DESKTOP_CAPTURE_TEST_FILES = 'src/screenshots.desktop-capture.integration.test.ts';
 const ANDROID_CAPTURE_TEST_FILES = 'src/**/*.android-capture.integration.test.ts';
+
+/**
+ * The README hero film (`npm run capture:films`). It shares the `*.desktop-capture.` suffix with the
+ * screenshot suite, so both projects are routed by FILE name, and a screenshot refresh never re-records it.
+ */
+const FILMS_CAPTURE_DESKTOP_TEST_FILES = 'src/captures/update-details.desktop-capture.integration.test.ts';
+
+/**
+ * The film is one test of three frames, each behind a real update check or several round trips and a
+ * render settle, which is more than the desktop project's default budget for a single test.
+ */
+const FILMS_CAPTURE_TIMEOUT_IN_MILLISECONDS = 300_000;
 
 /**
  * The AVD the mobile shots are taken on: 900x1600 at density 320, which is
@@ -112,6 +124,22 @@ export const config = defineObsidianPluginVitestConfig({
           },
           include: [DESKTOP_CAPTURE_TEST_FILES],
           name: 'capture-screenshots:desktop'
+        }
+      },
+      {
+        test: {
+          ...context.desktop,
+          // The same pinned pair as the screenshots, so the film shows the installer behind on any day.
+          environmentOptions: {
+            obsidianTransport: {
+              obsidianInstallerVersion: CAPTURE_INSTALLER_VERSION,
+              obsidianVersion: CAPTURE_OBSIDIAN_VERSION,
+              type: 'obsidian-cdp'
+            }
+          },
+          include: [FILMS_CAPTURE_DESKTOP_TEST_FILES],
+          name: 'capture-films:desktop',
+          testTimeout: FILMS_CAPTURE_TIMEOUT_IN_MILLISECONDS
         }
       },
       {
