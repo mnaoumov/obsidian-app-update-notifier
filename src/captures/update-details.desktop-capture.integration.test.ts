@@ -100,7 +100,7 @@ beforeAll(async () => {
     poll({ app, notePath }): boolean {
       return app.vault.getFileByPath(notePath) !== null;
     },
-    start({ app, captionBarHeightInPixels }): void {
+    async start({ app, captionBarHeightInPixels, lib: { useVaultConfig } }): Promise<void> {
       /*
        * The encoder draws each caption in a bar over the bottom of the frame, which is exactly where the
        * status bar item, the film's subject, sits. The status bar is raised by the bar's height so the caption
@@ -108,7 +108,7 @@ beforeAll(async () => {
        */
       const styleEl = document.head.createEl('style');
       styleEl.textContent = `.status-bar { bottom: ${String(captionBarHeightInPixels)}px !important; }`;
-      app.vault.setConfig('showInlineTitle', false);
+      await useVaultConfig({ values: { showInlineTitle: false } });
       app.updateInlineTitleDisplay();
       app.workspace.leftSplit.collapse();
       app.workspace.rightSplit.collapse();

@@ -101,7 +101,7 @@ function createVersions(lastMajor: number): string[] {
 
   for (let majorVersion = FIRST_MAJOR_VERSION; majorVersion <= lastMajor; majorVersion++) {
     for (let patchVersion = 0; patchVersion < 20; patchVersion++) {
-      versions.push(`${majorVersion.toString()}.0.${patchVersion.toString()}`);
+      versions.push(`${String(majorVersion)}.0.${String(patchVersion)}`);
     }
   }
 

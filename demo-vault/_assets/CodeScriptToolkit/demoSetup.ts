@@ -1,3 +1,4 @@
+import type { PlatformEx } from '@obsidian-typings/obsidian-public-latest';
 import type { App } from 'obsidian';
 
 import {
@@ -23,11 +24,6 @@ interface DemoSettingsPatch {
 
 interface EditableSettingsComponent {
   readonly editAndSave: (editor: (settings: DemoSettingsPatch) => void) => Promise<void>;
-}
-
-interface PlatformVersions {
-  readonly build: string;
-  readonly version: string;
 }
 
 interface PluginWithSettingsComponent {
@@ -106,7 +102,7 @@ export function runUpdateCheckNow(app: App): void {
  * @returns The versions, one per line.
  */
 export function showThisMachine(): string {
-  const platform = Platform as PlatformVersions & typeof Platform;
+  const platform = Platform as PlatformEx & typeof Platform;
   const lines = [
     `App version:       ${platform.version || 'unknown'}`,
     `Installer version: ${Platform.isDesktopApp ? platform.build || 'unknown' : 'not applicable on mobile'}`,
