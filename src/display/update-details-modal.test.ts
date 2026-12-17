@@ -321,7 +321,7 @@ describe('the Electron row', () => {
   });
 
   it('should say how many releases it left out rather than truncate silently', async () => {
-    const stableVersions = Array.from({ length: 40 }, (_value, index) => `${(35 + Math.floor(index / 10)).toString()}.0.${(index % 10).toString()}`);
+    const stableVersions = Array.from({ length: 40 }, (_value, index) => `${String(35 + Math.floor(index / 10))}.0.${String(index % 10)}`);
     mockedFetchElectronStableVersions.mockResolvedValue(stableVersions);
 
     const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, false)], { electron: { ...ELECTRON, targetVersion: '38.0.9' } }));

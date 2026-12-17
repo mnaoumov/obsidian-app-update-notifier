@@ -234,7 +234,7 @@ export function describeElectronSpan(span: ElectronSpan): string {
   }
 
   const totalCount = listedCount + span.omittedCount;
-  return `${countReleases(totalCount)} in between (listing ${listedCount.toString()}, the newest of each major; ${span.omittedCount.toString()} not listed)`;
+  return `${countReleases(totalCount)} in between (listing ${String(listedCount)}, the newest of each major; ${String(span.omittedCount)} not listed)`;
 }
 
 /**
@@ -254,7 +254,7 @@ export async function showUpdateDetails(params: ShowUpdateDetailsParams): Promis
 }
 
 function countReleases(count: number): string {
-  return `${count.toString()} Electron ${count === 1 ? 'release' : 'releases'}`;
+  return `${String(count)} Electron ${count === 1 ? 'release' : 'releases'}`;
 }
 
 function describeStatus(status: ReleaseStreamStatus): string {
