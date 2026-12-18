@@ -1,6 +1,12 @@
 # Start here
 
-Welcome to the [App Update Notifier](https://github.com/mnaoumov/obsidian-app-update-notifier/) demo vault. Obsidian has a setting that turns automatic updates off, and a lot of people use it — an update that arrives mid-thought is an interruption, and an update that arrives before a plugin you depend on has caught up is worse. What that setting does not say is that it also stops Obsidian *checking*: with it off, nothing tells you a release happened at all. This plugin does the checking and nothing else. It never installs anything.
+%% docs-site: vault-only %%
+
+Welcome to the [App Update Notifier](https://github.com/mnaoumov/obsidian-app-update-notifier/) demo vault.
+
+%% docs-site: end %%
+
+Obsidian has a setting that turns automatic updates off, and a lot of people use it — an update that arrives mid-thought is an interruption, and an update that arrives before a plugin you depend on has caught up is worse. What that setting does not say is that it also stops Obsidian *checking*: with it off, nothing tells you a release happened at all. This plugin does the checking and nothing else. It never installs anything.
 
 **Your first success:** the grey rectangle below with a caption on it is a **code button**. **Clicking it runs the code it contains**, and the result appears underneath it. The `</>` toggle beside the caption reveals the source, so you can always read what a button is about to do before you press it. Press this one — it prints what this machine is actually running, read straight out of Obsidian.
 
