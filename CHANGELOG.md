@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 1.3.0
+
+This release has 1 new feature, 2 fixes and 2 documentation changes. 9 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **settings:** link the update notice straight to the repository changelog
+
+### Fixed
+
+- **details:** count the Electron span right for one release and lead a collapsed span with its total
+- offer each update only the routes that work for it
+
+### Documentation
+
+- **readme:** move to the four-audience shape with the update details film as hero
+- build the documentation site from the demo vault
+
 ## 1.2.0
 
 This release has 2 new features and 9 documentation changes. 7 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
