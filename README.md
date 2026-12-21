@@ -2,7 +2,7 @@
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/mnaoumov) [![GitHub release](https://img.shields.io/github/v/release/mnaoumov/obsidian-app-update-notifier)](https://github.com/mnaoumov/obsidian-app-update-notifier/releases) [![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27app-update-notifier%27%5D.downloads&label=Obsidian%20downloads)](https://community.obsidian.md/plugins/app-update-notifier) [![Minimum Obsidian version](https://img.shields.io/github/manifest-json/minAppVersion/mnaoumov/obsidian-app-update-notifier?label=Obsidian)](https://github.com/mnaoumov/obsidian-app-update-notifier/blob/main/manifest.json) [![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/mnaoumov/obsidian-app-update-notifier)
 
-Tells you when Obsidian has a new app, insider (Catalyst) or installer release, even with automatic updates off. It never installs anything.
+Tells you about a new app, insider (Catalyst) or installer release, even with automatic updates off. It never installs anything.
 
 <!-- markdownlint-disable MD033 -->
 
