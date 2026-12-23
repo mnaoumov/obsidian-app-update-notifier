@@ -14,6 +14,7 @@
     "chromedriver",
     "commitlint",
     "contenteditable",
+    "domutils",
     "frontmatter",
     "GHSA",
     "inspectable",
@@ -46,6 +47,9 @@
     "nvmrc",
     "resvg",
     "satteri"
+  ],
+  "ignoreRegExpList": [
+    "/GHSA(-[0-9a-z]{4}){3}/g"
   ],
   "ignoreWords": [],
   "import": [],
