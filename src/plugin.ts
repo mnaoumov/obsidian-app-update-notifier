@@ -1,6 +1,5 @@
 import type { WorkspaceRibbon } from 'obsidian';
 
-import { OpenBugReportCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-bug-report-command-handler';
 import { OpenDemoVaultCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-demo-vault-command-handler';
 import { PluginSettingsTabComponent } from '@mnaoumov/obsidian-lib/components/plugin-settings-tab-component';
 import { PluginDataHandler } from '@mnaoumov/obsidian-lib/data-handler';
@@ -17,6 +16,10 @@ import { PluginSettingsTab } from './settings/plugin-settings-tab.ts';
 import { UpdateCheckerComponent } from './update-check/update-checker-component.ts';
 
 export class Plugin extends PluginBase {
+  protected override getGitHubRepo(): string {
+    return 'mnaoumov/obsidian-app-update-notifier';
+  }
+
   protected override async onloadImpl(): Promise<void> {
     const pluginSettingsComponent = this.addChild(
       new PluginSettingsComponentImpl({
@@ -28,6 +31,7 @@ export class Plugin extends PluginBase {
 
     this.addChild(
       new PluginSettingsTabComponent({
+        commandHandlerComponent: this.commandHandlerComponent,
         gitHubRepo: 'mnaoumov/obsidian-app-update-notifier',
         plugin: this,
         pluginSettingsTab: new PluginSettingsTab({
@@ -81,11 +85,6 @@ export class Plugin extends PluginBase {
       new CheckForUpdatesCommandHandler({
         app: this.app,
         updateCheckerComponent
-      }),
-      new OpenBugReportCommandHandler({
-        app: this.app,
-        gitHubRepo: 'mnaoumov/obsidian-app-update-notifier',
-        pluginId: this.manifest.id
       }),
       new OpenDemoVaultCommandHandler({
         app: this.app,
