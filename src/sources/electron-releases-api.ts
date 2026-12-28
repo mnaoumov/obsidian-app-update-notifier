@@ -5,7 +5,7 @@
  * and the one the latest installer would give them.
  *
  * ⚠️ This feed is **1.28 MB** (3375 entries, 1160 of them stable, measured 2026-08-30), which is why
- * nothing here is called from the hourly check. It is fetched lazily, once, when the details modal is
+ * nothing here is called from the hourly check. It is fetched on demand, once, when the details modal is
  * opened and both Electron versions are actually known — a megabyte an hour to render a list nobody
  * asked to see is not a trade worth making.
  */
