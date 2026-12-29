@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 1.4.0
+
+This release has 1 new feature, 3 fixes and 1 documentation change. 5 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **commands:** add `Request a feature` and `Start a discussion`
+
+### Fixed
+
+- **settings:** never save the defaults over settings that could not be read
+- **notices:** keep plugin notices until read, close update notice on any button
+- **manifest:** give manifest.json and the README one description
+
+### Documentation
+
+- add .env.example with every key of .env
+
 ## 1.3.0
 
 This release has 1 new feature, 2 fixes and 2 documentation changes. 9 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.

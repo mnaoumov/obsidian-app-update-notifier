@@ -1,11 +1,11 @@
 {
   "id": "app-update-notifier",
   "name": "App Update Notifier",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Tells you about a new app, insider (Catalyst) or installer release, even with automatic updates off. It never installs anything.",
   "author": "mnaoumov",
   "authorUrl": "https://github.com/mnaoumov/",
   "isDesktopOnly": false,
-  "minAppVersion": "1.15.1",
+  "minAppVersion": "1.16.2",
   "fundingUrl": "https://www.buymeacoffee.com/mnaoumov"
 }
