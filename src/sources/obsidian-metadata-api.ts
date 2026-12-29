@@ -11,6 +11,9 @@
  * normal path rather than an error. Mixing the two failure contracts in one module is how the
  * distinction gets quietly lost.
  *
+ * The one time it stands in for a public feed is {@link getMirroredReleases}: when the `GitHub` releases
+ * cannot be read, and only once Obsidian's other feeds have confirmed that it is not behind.
+ *
  * Two properties follow from it being a mirror, and both are why nothing here ever decides an answer
  * the public feeds already give:
  *
@@ -20,8 +23,14 @@
  *   all, so the Electron half of the update notice is dark until the feed backfills it.
  */
 
-import { requestUrl } from 'obsidian';
+import {
+  compare,
+  valid
+} from 'semver';
 
+import type { GitHubRelease } from './obsidian-releases-api.ts';
+
+import { requestFeedJson } from './feed-request.ts';
 import { ChangelogPlatform } from './obsidian-releases-api.ts';
 
 /**
@@ -60,8 +69,8 @@ export interface ObsidianVersionChangelogUrls {
 
 /**
  * One version's entry. Only the keys this plugin reads are declared; the file also carries `available`,
- * `channel`, `downloads`, `ecmaScriptVersion`, `minRecommendedInstallerVersion` and
- * `minRunnableInstallerVersion`, which it does not.
+ * `ecmaScriptVersion`, `minRecommendedInstallerVersion` and `minRunnableInstallerVersion`, which it does
+ * not.
  *
  * Every key is optional because every key genuinely is: the coverage differs per version and per key.
  */
@@ -70,6 +79,16 @@ export interface ObsidianVersionMetadata {
    * Where to read what changed, per target.
    */
   readonly changelogUrl?: ObsidianVersionChangelogUrls;
+
+  /**
+   * Where the version was published: `public`, `catalyst` or `public+catalyst`.
+   */
+  readonly channel?: string;
+
+  /**
+   * The URL of each published file, keyed by its kind (`apk`, `asar`, `dmg`, `exe`, `tar`).
+   */
+  readonly downloads?: Readonly<Record<string, string>>;
 
   /**
    * The Electron floor Obsidian's own diagnostics compare against, when this version records one.
@@ -101,20 +120,18 @@ export interface ObsidianVersionRuntimeVersions {
  */
 export const OBSIDIAN_METADATA_URL = 'https://raw.githubusercontent.com/mnaoumov/obsidian-integration-testing/main/metadata.json';
 
+const PUBLIC_CHANNEL = 'public';
+
 /**
  * Fetches the metadata index.
  *
  * ⚠️ Throws like any other fetch. The CALLER is responsible for swallowing that — see
  * `update-checker-component.ts`, where this one feed is allowed to fail without failing the check.
  *
- * `requestUrl` rather than `fetch`, for the same reason as the other feeds: a plugin's `fetch` is
- * subject to CORS and this host sends no header that would allow it.
- *
  * @returns A {@link Promise} resolving to the metadata index.
  */
 export async function fetchObsidianMetadata(): Promise<ObsidianMetadata> {
-  const response = await requestUrl(OBSIDIAN_METADATA_URL);
-  return response.json as ObsidianMetadata;
+  return await requestFeedJson('Obsidian metadata mirror', OBSIDIAN_METADATA_URL) as ObsidianMetadata;
 }
 
 /**
@@ -172,4 +189,37 @@ export function getMetadataElectronVersion(metadata: null | ObsidianMetadata, ve
  */
 export function getMetadataMinRecommendedElectronVersion(metadata: null | ObsidianMetadata, version: null | string): null | string {
   return version === null ? null : metadata?.[version]?.minRecommendedElectronVersion ?? null;
+}
+
+/**
+ * Rebuilds the `GitHub` releases from the mirror, for a check that could not read them.
+ *
+ * `api.github.com` answers 60 requests an hour per IP address without a login, so everyone behind one
+ * office or VPN address shares that number. This file is served by a host outside that limit, and it
+ * lists the same published files.
+ *
+ * ⚠️ The mirror lags, and a mirror that is a release behind would report "up to date" to someone who is
+ * not. So it is used only when it has the files of every version in `requiredVersions`, which the caller
+ * takes from Obsidian's own feeds.
+ *
+ * @param metadata - The metadata index, or `null` when the feed could not be read.
+ * @param requiredVersions - The newest public versions Obsidian's own feeds name. A `null` among them
+ * means one could not be established, and then nothing confirms that the mirror is current.
+ * @returns The releases, newest first, or `null` when the mirror cannot stand in. They carry no
+ * publication time, so a release is dated from the changelog instead.
+ */
+export function getMirroredReleases(metadata: null | ObsidianMetadata, requiredVersions: readonly (null | string)[]): GitHubRelease[] | null {
+  const releases = Object.entries(metadata ?? {})
+    .filter(([version, entry]) => valid(version) !== null && (entry?.channel?.split('+') ?? []).includes(PUBLIC_CHANNEL))
+    .sort(([version1], [version2]) => compare(version2, version1))
+    .map(([version, entry]): GitHubRelease => ({
+      assets: Object.values(entry?.downloads ?? {}).map((url) => ({ name: url.slice(url.lastIndexOf('/') + 1) })),
+      body: '',
+      /* eslint-disable-next-line camelcase -- GitHub names the field `tag_name`. */
+      tag_name: `v${version}`
+    }))
+    .filter((release) => release.assets.length > 0);
+
+  const mirroredTagNames = new Set(releases.map((release) => release.tag_name));
+  return requiredVersions.every((version) => version !== null && mirroredTagNames.has(`v${version}`)) ? releases : null;
 }

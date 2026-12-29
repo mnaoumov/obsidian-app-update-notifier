@@ -5,7 +5,10 @@ import { ComponentEx } from '@mnaoumov/obsidian-lib/components/component-ex';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 
 import type { PluginSettingsComponent } from '../settings/plugin-settings-component.ts';
-import type { UpdateCheckerComponent } from '../update-check/update-checker-component.ts';
+import type {
+  UpdateCheckerComponent,
+  UpdateCheckFailure
+} from '../update-check/update-checker-component.ts';
 
 import { countUpdates } from '../update-check/release-wait.ts';
 import { showUpdateDetails } from './update-details-modal.ts';
@@ -43,6 +46,7 @@ export class StatusBarComponent extends ComponentEx {
       invokeAsyncSafely(async () => {
         await showUpdateDetails({
           app: this.app,
+          failure: this.updateCheckerComponent.lastFailure,
           releaseWaitInDays: this.pluginSettingsComponent.settings.releaseWaitInDays,
           result: this.updateCheckerComponent.lastResult
         });
@@ -82,7 +86,7 @@ export class StatusBarComponent extends ComponentEx {
       Date.now()
     );
     statusBarItemEl.setText(buildText(result === null, updateCount));
-    statusBarItemEl.setAttr('aria-label', buildTooltip(result === null, updateCount, heldCount));
+    statusBarItemEl.setAttr('aria-label', buildTooltip(result === null, updateCount, heldCount, this.updateCheckerComponent.lastFailure));
     statusBarItemEl.toggleClass('mod-warning', updateCount > 0);
   }
 }
@@ -99,9 +103,9 @@ function buildText(hasNoResult: boolean, updateCount: number): string {
   return `Obsidian: ${String(updateCount)} update${updateCount === 1 ? '' : 's'}`;
 }
 
-function buildTooltip(hasNoResult: boolean, updateCount: number, heldCount: number): string {
+function buildTooltip(hasNoResult: boolean, updateCount: number, heldCount: number, failure: null | UpdateCheckFailure): string {
   if (hasNoResult) {
-    return 'No update check has succeeded yet. Click for details.';
+    return `No update check has succeeded yet. ${failure ? `${failure.message} ` : ''}Click for details.`;
   }
 
   if (heldCount > 0) {

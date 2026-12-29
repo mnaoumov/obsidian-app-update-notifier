@@ -16,7 +16,10 @@ import {
 
 import type { PluginSettingsComponent } from '../settings/plugin-settings-component.ts';
 import type { ReleaseStreamStatus } from '../update-check/release-streams.ts';
-import type { UpdateCheckerComponent } from '../update-check/update-checker-component.ts';
+import type {
+  UpdateCheckerComponent,
+  UpdateCheckFailure
+} from '../update-check/update-checker-component.ts';
 
 import { PluginSettings } from '../settings/plugin-settings.ts';
 import { ReleaseStreamId } from '../update-check/release-streams.ts';
@@ -36,6 +39,7 @@ const MILLISECONDS_PER_DAY = 86_400_000;
 let app: AppOriginal;
 let settings: PluginSettings;
 let statusBarItemEl: HTMLElement;
+let lastFailure: null | UpdateCheckFailure;
 let lastResult: LastResultValue | null;
 let resultListeners: (() => void)[];
 
@@ -44,6 +48,7 @@ beforeEach(() => {
   app = App.createConfigured__().asOriginalType__();
   settings = new PluginSettings();
   statusBarItemEl = createDiv();
+  lastFailure = null;
   lastResult = null;
   resultListeners = [];
 });
@@ -54,6 +59,16 @@ describe('the status bar item', () => {
 
     expect(statusBarItemEl.getText()).toBe('Obsidian: not checked');
     expect(statusBarItemEl.getAttr('aria-label')).toContain('No update check has succeeded yet');
+  });
+
+  it('should say in the tooltip why no check has succeeded', () => {
+    lastFailure = { failedAtInMilliseconds: 0, message: 'GitHub releases (api.github.com) refused the request with HTTP 403.' };
+
+    loadComponent();
+
+    expect(statusBarItemEl.getAttr('aria-label')).toBe(
+      'No update check has succeeded yet. GitHub releases (api.github.com) refused the request with HTTP 403. Click for details.'
+    );
   });
 
   it('should report everything up to date when nothing is out of date', () => {
@@ -125,7 +140,7 @@ describe('the status bar item', () => {
     statusBarItemEl.dispatchEvent(new MouseEvent('click'));
     await waitForAllAsyncOperations();
 
-    expect(showUpdateDetails).toHaveBeenCalledWith({ app, releaseWaitInDays: 14, result: lastResult });
+    expect(showUpdateDetails).toHaveBeenCalledWith({ app, failure: null, releaseWaitInDays: 14, result: lastResult });
   });
 
   it('should hide when the setting is off', () => {
@@ -161,7 +176,7 @@ describe('the status bar item', () => {
     statusBarItemEl.dispatchEvent(new MouseEvent('click'));
     await waitForAllAsyncOperations();
 
-    expect(showUpdateDetails).toHaveBeenCalledWith({ app, releaseWaitInDays: 0, result: lastResult });
+    expect(showUpdateDetails).toHaveBeenCalledWith({ app, failure: null, releaseWaitInDays: 0, result: lastResult });
   });
 
   it('should do nothing when refreshed before it is loaded', () => {
@@ -187,6 +202,9 @@ function createComponent(): StatusBarComponent {
     updateCheckerComponent: castTo<UpdateCheckerComponent>(strictProxy({
       addResultListener: (listener: () => void) => {
         resultListeners.push(listener);
+      },
+      get lastFailure() {
+        return lastFailure;
       },
       get lastResult() {
         return lastResult;

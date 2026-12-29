@@ -17,9 +17,14 @@ import {
   getMetadataChangelogUrl,
   getMetadataElectronVersion,
   getMetadataMinRecommendedElectronVersion,
+  getMirroredReleases,
   OBSIDIAN_METADATA_URL
 } from './obsidian-metadata-api.ts';
-import { ChangelogPlatform } from './obsidian-releases-api.ts';
+import {
+  ChangelogPlatform,
+  findLatestAndroidVersion,
+  findLatestDesktopInstallerVersion
+} from './obsidian-releases-api.ts';
 
 vi.mock('obsidian', async (importOriginal) => ({
   ...(await importOriginal<typeof import('obsidian')>()),
@@ -58,10 +63,10 @@ const METADATA: ObsidianMetadata = {
 
 describe('fetchObsidianMetadata', () => {
   it('should read the published index', async () => {
-    mockedRequestUrl.mockResolvedValue(castTo<RequestUrlResponse>({ json: METADATA }));
+    mockedRequestUrl.mockResolvedValue(castTo<RequestUrlResponse>({ json: METADATA, status: 200 }));
 
     expect(await fetchObsidianMetadata()).toEqual(METADATA);
-    expect(mockedRequestUrl).toHaveBeenCalledWith(OBSIDIAN_METADATA_URL);
+    expect(mockedRequestUrl).toHaveBeenCalledWith({ throw: false, url: OBSIDIAN_METADATA_URL });
   });
 
   it('should let a failure through, because swallowing it is the caller\'s job and only the caller knows it is optional', async () => {
@@ -132,5 +137,49 @@ describe('getMetadataMinRecommendedElectronVersion', () => {
     ['the entry records no floor', METADATA, '1.13.7']
   ])('should answer nothing when %s', (_description, metadata, version) => {
     expect(getMetadataMinRecommendedElectronVersion(metadata, version)).toBeNull();
+  });
+});
+
+describe('getMirroredReleases', () => {
+  const RELEASES_URL = 'https://github.com/obsidianmd/obsidian-releases/releases/download';
+
+  /**
+   * The shape of the real file: a mobile-only release on top of a full one, and a Catalyst version that
+   * is newer than both but published to neither.
+   */
+  const MIRROR: ObsidianMetadata = {
+    '1.13.10': {
+      channel: 'public',
+      downloads: { apk: `${RELEASES_URL}/v1.13.10/Obsidian-1.13.10.apk` }
+    },
+    '1.13.9': {
+      channel: 'public+catalyst',
+      downloads: {
+        asar: `${RELEASES_URL}/v1.13.9/obsidian-1.13.9.asar.gz`,
+        exe: `${RELEASES_URL}/v1.13.9/Obsidian-1.13.9.exe`
+      }
+    },
+    '1.14.0': {
+      channel: 'catalyst',
+      downloads: { asar: 'https://releases.obsidian.md/release/obsidian-1.14.0.asar.gz' }
+    }
+  };
+
+  it('should answer both platforms as the real releases would, comparing versions as numbers', () => {
+    const releases = getMirroredReleases(MIRROR, ['1.13.9', '1.13.10']) ?? [];
+
+    expect(releases.map((release) => release.tag_name)).toEqual(['v1.13.10', 'v1.13.9']);
+    expect(findLatestAndroidVersion(releases)).toBe('1.13.10');
+    expect(findLatestDesktopInstallerVersion(releases)).toBe('1.13.9');
+  });
+
+  it.each([
+    ['the feed could not be read', null, ['1.13.9']],
+    ['the mirror is behind a version Obsidian\'s own feeds name', MIRROR, ['1.13.9', '1.13.11']],
+    ['a newest public version could not be established', MIRROR, ['1.13.9', null]],
+    ['the entry is there but its files are not yet', { '1.13.9': { channel: 'public' } }, ['1.13.9']],
+    ['the entry records no channel', { '1.13.9': { downloads: { exe: 'Obsidian-1.13.9.exe' } } }, ['1.13.9']]
+  ])('should not stand in when %s', (_description: string, metadata: null | ObsidianMetadata, requiredVersions: readonly (null | string)[]) => {
+    expect(getMirroredReleases(metadata, requiredVersions)).toBeNull();
   });
 });

@@ -14,7 +14,10 @@ import type {
   ElectronStatus,
   ReleaseStreamStatus
 } from '../update-check/release-streams.ts';
-import type { UpdateCheckResult } from '../update-check/update-checker-component.ts';
+import type {
+  UpdateCheckFailure,
+  UpdateCheckResult
+} from '../update-check/update-checker-component.ts';
 
 import {
   fetchElectronStableVersions,
@@ -30,6 +33,11 @@ import { appendUpdateActions } from './update-actions.ts';
  * Parameters for {@link showUpdateDetails}.
  */
 export interface ShowUpdateDetailsParams extends ModalParamsBase {
+  /**
+   * Why the most recent check failed, or `null` when it did not.
+   */
+  readonly failure: null | UpdateCheckFailure;
+
   /**
    * The release wait set, in days. A release inside it is still listed, marked as waiting.
    */
@@ -51,6 +59,8 @@ type UpdateDetailsModalConstructorParams = ModalBaseConstructorParams<void> & Sh
 const EMPTY = '';
 
 class UpdateDetailsModal extends ModalBase<void> {
+  private readonly failure: null | UpdateCheckFailure;
+
   /**
    * Whether the modal has been closed.
    *
@@ -65,6 +75,7 @@ class UpdateDetailsModal extends ModalBase<void> {
   public constructor(params: UpdateDetailsModalConstructorParams) {
     super(params);
     this.addCssClasses('app-update-notifier-details-modal');
+    this.failure = params.failure;
     this.releaseWaitInDays = params.releaseWaitInDays;
     this.result = params.result;
   }
@@ -80,6 +91,7 @@ class UpdateDetailsModal extends ModalBase<void> {
     const result = this.result;
     if (!result) {
       this.contentEl.createEl('p', { text: `${EMPTY}No check has succeeded yet. Run "Check for updates now", or wait for the next scheduled check.` });
+      this.renderFailure();
       return;
     }
 
@@ -98,6 +110,7 @@ class UpdateDetailsModal extends ModalBase<void> {
       cls: 'app-update-notifier-checked-at',
       text: `Last checked ${new Date(result.checkedAtInMilliseconds).toLocaleString()}.`
     });
+    this.renderFailure();
   }
 
   /**
@@ -168,6 +181,17 @@ class UpdateDetailsModal extends ModalBase<void> {
       text: `${EMPTY}the download page`
     });
     paragraph.appendText(' updates it.');
+  }
+
+  private renderFailure(): void {
+    if (!this.failure) {
+      return;
+    }
+
+    this.contentEl.createEl('p', {
+      cls: 'app-update-notifier-failure',
+      text: `The check at ${new Date(this.failure.failedAtInMilliseconds).toLocaleString()} failed. ${this.failure.message}`
+    });
   }
 
   private renderStatus(status: ReleaseStreamStatus, result: UpdateCheckResult): void {

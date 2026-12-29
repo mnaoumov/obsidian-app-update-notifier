@@ -1,12 +1,17 @@
-import {
-  evalInObsidian,
-  pollInObsidian
-} from 'obsidian-integration-testing';
+import { pollInObsidian } from 'obsidian-integration-testing';
 import {
   describe,
   expect,
   it
 } from 'vitest';
+
+import {
+  closeUpdateDetails,
+  FEED_TEST_TIMEOUT_IN_MILLISECONDS,
+  FEED_TIMEOUT_IN_MILLISECONDS,
+  POLL_INTERVAL_IN_MILLISECONDS,
+  waitForUpdateCheck
+} from '../test-helpers/update-check.test.helper.ts';
 
 /*
  * The half of the plugin that behaves the same everywhere, driven end to end against a real Obsidian and
@@ -31,16 +36,7 @@ import {
  */
 
 const PLUGIN_ID = 'app-update-notifier';
-const STATUS_BAR_SELECTOR = '.app-update-notifier-status-bar-item';
 const MODAL_SELECTOR = '.app-update-notifier-details-modal';
-
-const FEED_TIMEOUT_IN_MILLISECONDS = 90_000;
-const POLL_INTERVAL_IN_MILLISECONDS = 1000;
-
-interface CheckProbe {
-  readonly isPluginLoaded: boolean;
-  readonly statusBarText: string;
-}
 
 interface PanelObservations {
   readonly appChangelogUrl: string;
@@ -62,26 +58,7 @@ describe('A real check against the real feeds', () => {
      * answer, rather than that an element merely exists — an absent item reads as `''` and is rejected
      * by the same predicate.
      */
-    const check = await pollInObsidian({
-      input: {
-        pluginId: PLUGIN_ID,
-        statusBarSelector: STATUS_BAR_SELECTOR
-      },
-      intervalInMilliseconds: POLL_INTERVAL_IN_MILLISECONDS,
-      poll({
-        app,
-        pluginId,
-        statusBarSelector
-      }): CheckProbe {
-        return {
-          isPluginLoaded: Object.hasOwn(app.plugins.plugins, pluginId),
-          statusBarText: document.querySelector(statusBarSelector)?.textContent ?? ''
-        };
-      },
-      timeoutInMilliseconds: FEED_TIMEOUT_IN_MILLISECONDS,
-      timeoutMessage: 'a check never reached a real answer',
-      until: (probe: CheckProbe): boolean => probe.statusBarText !== '' && !probe.statusBarText.includes('not checked')
-    });
+    const check = await waitForUpdateCheck();
 
     const panel = await pollInObsidian({
       input: {
@@ -129,20 +106,11 @@ describe('A real check against the real feeds', () => {
       until: (probe: PanelProbe): boolean => probe.isModalOpen
     });
 
-    await evalInObsidian({
-      callback(): void {
-        for (const closeEl of document.querySelectorAll('.modal-close-button')) {
-          (closeEl as HTMLElement).click();
-        }
-      },
-      input: {}
-    });
-
-    expect(check.isPluginLoaded).toBe(true);
+    await closeUpdateDetails();
 
     // One of the two answers a successful check is allowed to give — never "not checked", which is what
     // the item says when nothing has succeeded.
-    expect(check.statusBarText).toMatch(/^Obsidian: (?:up to date|\d+ updates?)$/);
+    expect(check.text).toMatch(/^Obsidian: (?:up to date|\d+ updates?)$/);
 
     const observations = panel.observations;
     expect(observations).not.toBeNull();
@@ -162,5 +130,5 @@ describe('A real check against the real feeds', () => {
      * let the mobile path start reporting a meaningless installer version with nothing noticing.
      */
     expect(observations?.streamHeadings.includes('Installer')).toBe(observations?.isDesktopApp);
-  });
+  }, FEED_TEST_TIMEOUT_IN_MILLISECONDS);
 });

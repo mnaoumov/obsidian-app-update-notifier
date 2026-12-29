@@ -1,12 +1,17 @@
-import {
-  evalInObsidian,
-  pollInObsidian
-} from 'obsidian-integration-testing';
+import { pollInObsidian } from 'obsidian-integration-testing';
 import {
   describe,
   expect,
   it
 } from 'vitest';
+
+import {
+  closeUpdateDetails,
+  FEED_TEST_TIMEOUT_IN_MILLISECONDS,
+  FEED_TIMEOUT_IN_MILLISECONDS,
+  POLL_INTERVAL_IN_MILLISECONDS,
+  waitForUpdateCheck
+} from '../test-helpers/update-check.test.helper.ts';
 
 /*
  * The routes a notice offers, driven end to end against a real Obsidian and the real public feeds: a
@@ -40,10 +45,6 @@ import {
 
 const PLUGIN_ID = 'app-update-notifier';
 const MODAL_SELECTOR = '.app-update-notifier-details-modal';
-const STATUS_BAR_SELECTOR = '.app-update-notifier-status-bar-item';
-
-const FEED_TIMEOUT_IN_MILLISECONDS = 90_000;
-const POLL_INTERVAL_IN_MILLISECONDS = 1000;
 
 interface PanelProbe {
   readonly isModalOpen: boolean;
@@ -66,16 +67,7 @@ interface UpdateActionsObservations {
 
 describe('The routes offered for a real update', () => {
   it('offers both install routes on every row reporting an update, and none on a row that is up to date', async () => {
-    await pollInObsidian({
-      input: { statusBarSelector: STATUS_BAR_SELECTOR },
-      intervalInMilliseconds: POLL_INTERVAL_IN_MILLISECONDS,
-      poll({ statusBarSelector }): string {
-        return document.querySelector(statusBarSelector)?.textContent ?? '';
-      },
-      timeoutInMilliseconds: FEED_TIMEOUT_IN_MILLISECONDS,
-      timeoutMessage: 'a check never reached a real answer',
-      until: (statusBarText: string): boolean => statusBarText !== '' && !statusBarText.includes('not checked')
-    });
+    await waitForUpdateCheck();
 
     const panel = await pollInObsidian({
       input: {
@@ -132,14 +124,7 @@ describe('The routes offered for a real update', () => {
       until: (probe: PanelProbe): boolean => probe.isModalOpen
     });
 
-    await evalInObsidian({
-      callback(): void {
-        for (const closeEl of document.querySelectorAll('.modal-close-button')) {
-          (closeEl as HTMLElement).click();
-        }
-      },
-      input: {}
-    });
+    await closeUpdateDetails();
 
     const observations = panel.observations;
     expect(observations).not.toBeNull();
@@ -220,5 +205,5 @@ describe('The routes offered for a real update', () => {
     for (const downloadUrl of observations?.downloadUrls ?? []) {
       expect(downloadUrl).toMatch(observations?.isDesktopApp ? /[?&]os=(?:win|mac|linux)&arch=/ : /[?&]os=(?:android|ios)/);
     }
-  });
+  }, FEED_TEST_TIMEOUT_IN_MILLISECONDS);
 });
