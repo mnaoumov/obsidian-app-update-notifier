@@ -48,6 +48,7 @@ export class CheckForUpdatesCommandHandler extends GlobalCommandHandler {
     await this.updateCheckerComponent.check(true);
     await showUpdateDetails({
       app: this.app,
+      failure: this.updateCheckerComponent.lastFailure,
       releaseWaitInDays: this.updateCheckerComponent.releaseWaitInDays,
       result: this.updateCheckerComponent.lastResult
     });

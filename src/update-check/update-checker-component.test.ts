@@ -17,6 +17,7 @@ import {
 import type { PluginSettingsComponent } from '../settings/plugin-settings-component.ts';
 
 import { PluginSettings } from '../settings/plugin-settings.ts';
+import { FeedRequestError } from '../sources/feed-request.ts';
 import { fetchObsidianMetadata } from '../sources/obsidian-metadata-api.ts';
 import {
   fetchChangelogEntries,
@@ -180,6 +181,32 @@ describe('check', () => {
     await createComponent().check(true);
 
     expect(showNotice).toHaveBeenCalledOnce();
+    expect(showNotice).toHaveBeenCalledWith('Could not check for Obsidian updates. offline');
+  });
+
+  it('should keep the reason of a failure, tell listeners, and forget it once a check succeeds', async () => {
+    const component = createComponent();
+    const listener = vi.fn();
+    component.addResultListener(listener);
+    vi.mocked(fetchDesktopReleases).mockRejectedValueOnce(new Error('offline'));
+
+    await component.check();
+
+    expect(component.lastFailure).toEqual({ failedAtInMilliseconds: Date.now(), message: 'offline' });
+    expect(listener).toHaveBeenCalledOnce();
+
+    await component.check();
+
+    expect(component.lastFailure).toBeNull();
+  });
+
+  it('should keep the reason even when what was thrown is not an error', async () => {
+    vi.mocked(fetchDesktopReleases).mockRejectedValue('offline');
+    const component = createComponent();
+
+    await component.check();
+
+    expect(component.lastFailure?.message).toBe('offline');
   });
 
   it('should succeed anyway when only the enrichment feed fails', async () => {
@@ -196,7 +223,42 @@ describe('check', () => {
 
     expect(component.lastResult?.statuses.map((status) => status.id)).toEqual([ReleaseStreamId.App, ReleaseStreamId.Installer]);
     expect(component.lastResult?.statuses[0]?.changelogUrl).toBe(DESKTOP_CHANGELOG_URL);
-    expect(showNotice).not.toHaveBeenCalledWith('Could not check for Obsidian updates. See the console for details.');
+    expect(showNotice).not.toHaveBeenCalledWith('Could not check for Obsidian updates. offline');
+  });
+});
+
+describe('when the GitHub releases cannot be read', () => {
+  const REFUSAL = createRefusal(null);
+
+  beforeEach(() => {
+    vi.mocked(fetchGitHubReleases).mockRejectedValue(REFUSAL);
+    vi.mocked(fetchChangelogEntries).mockResolvedValue([
+      { title: 'Obsidian 1.13.7 Mobile (Public)', url: 'https://obsidian.md/changelog/2026-08-12-mobile-v1.13.7/' },
+      { title: 'Obsidian 1.13.7 Desktop (Public)', url: DESKTOP_CHANGELOG_URL }
+    ]);
+  });
+
+  it('should still answer every stream from the mirror when the mirror is current', async () => {
+    mockMirror('1.13.7');
+    const component = createComponent();
+
+    await component.check();
+
+    expect(component.lastFailure).toBeNull();
+    expect(component.lastResult?.statuses.map((status) => [status.id, status.latestVersion])).toEqual([
+      [ReleaseStreamId.App, '1.13.7'],
+      [ReleaseStreamId.Installer, '1.13.7']
+    ]);
+  });
+
+  it('should fail with the GitHub reason, not guess, when the mirror is behind', async () => {
+    mockMirror('1.13.6');
+    const component = createComponent();
+
+    await component.check();
+
+    expect(component.lastResult).toBeNull();
+    expect(component.lastFailure?.message).toBe(REFUSAL.message);
   });
 });
 
@@ -370,6 +432,44 @@ describe('scheduling', () => {
     component.unload();
   });
 
+  describe('after a host refused a check', () => {
+    it('should wait 1, 2, 4 minutes and so on instead of asking every minute', async () => {
+      vi.mocked(fetchDesktopReleases).mockRejectedValue(createRefusal(null));
+
+      expect(await collectMinutesOfChecks(16)).toEqual([1, 2, 4, 8, 16]);
+    });
+
+    it('should wait until the limit resets when the host says when that is', async () => {
+      vi.mocked(fetchDesktopReleases).mockRejectedValue(createRefusal(Date.now() + 30 * 60_000));
+
+      expect(await collectMinutesOfChecks(32)).toEqual([1, 30, 32]);
+    });
+
+    it('should never wait longer than an hour, whatever the host or a wrong clock says', async () => {
+      vi.mocked(fetchDesktopReleases).mockRejectedValue(createRefusal(Date.now() + 24 * 60 * 60_000));
+
+      expect(await collectMinutesOfChecks(62)).toEqual([1, 61]);
+    });
+
+    it('should not hold back a check the reader asks for', async () => {
+      const component = createComponent();
+      vi.mocked(fetchDesktopReleases).mockRejectedValueOnce(createRefusal(Date.now() + 30 * 60_000));
+      await component.check();
+
+      await component.check(true);
+
+      expect(component.lastResult).not.toBeNull();
+    });
+  });
+
+  it('should ask again every minute while offline, so an answer comes soon after the network does', async () => {
+    vi.mocked(fetchDesktopReleases).mockRejectedValue(
+      new FeedRequestError({ message: 'offline', retryAtInMilliseconds: null, status: null })
+    );
+
+    expect(await collectMinutesOfChecks(4)).toEqual([1, 2, 3, 4]);
+  });
+
   it('should never check on a schedule when the interval is zero', async () => {
     settings.checkIntervalInMinutes = 0;
     const component = createComponent();
@@ -381,6 +481,27 @@ describe('scheduling', () => {
     component.unload();
   });
 });
+
+/**
+ * Runs the schedule and records the minutes at which a check ran.
+ *
+ * @param durationInMinutes - How long to run it.
+ * @returns A {@link Promise} resolving to the minutes.
+ */
+async function collectMinutesOfChecks(durationInMinutes: number): Promise<number[]> {
+  const startInMilliseconds = Date.now();
+  const minutes: number[] = [];
+  vi.mocked(fetchChangelogEntries).mockImplementation(() => {
+    minutes.push((Date.now() - startInMilliseconds) / 60_000);
+    return Promise.resolve([]);
+  });
+
+  const component = createComponent();
+  component.load();
+  await vi.advanceTimersByTimeAsync(durationInMinutes * 60_000);
+  component.unload();
+  return minutes;
+}
 
 function createComponent(): UpdateCheckerComponent {
   return new UpdateCheckerComponent({
@@ -394,5 +515,22 @@ function createComponent(): UpdateCheckerComponent {
         return settings;
       }
     }))
+  });
+}
+
+function createRefusal(retryAtInMilliseconds: null | number): FeedRequestError {
+  return new FeedRequestError({
+    message: 'GitHub releases (api.github.com) refused the request with HTTP 403.',
+    retryAtInMilliseconds,
+    status: 403
+  });
+}
+
+function mockMirror(version: string): void {
+  vi.mocked(fetchObsidianMetadata).mockResolvedValue({
+    [version]: {
+      channel: 'public',
+      downloads: { exe: `https://github.com/obsidianmd/obsidian-releases/releases/download/v${version}/Obsidian-${version}.exe` }
+    }
   });
 }

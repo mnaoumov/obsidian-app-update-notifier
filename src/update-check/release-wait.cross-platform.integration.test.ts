@@ -9,6 +9,14 @@ import {
   it
 } from 'vitest';
 
+import {
+  closeUpdateDetails,
+  FEED_TEST_TIMEOUT_IN_MILLISECONDS,
+  FEED_TIMEOUT_IN_MILLISECONDS,
+  POLL_INTERVAL_IN_MILLISECONDS,
+  waitForUpdateCheck
+} from '../test-helpers/update-check.test.helper.ts';
+
 /*
  * The release wait, end to end against a real Obsidian and the real feeds: with a wait long enough to
  * cover every release ever published, nothing may be counted in the status bar, and every update the
@@ -35,9 +43,6 @@ const STATUS_BAR_SELECTOR = '.app-update-notifier-status-bar-item';
  * A century. Every real release is inside it, and the validator accepts any whole number of days.
  */
 const RELEASE_WAIT_COVERING_EVERY_RELEASE_IN_DAYS = 36_500;
-
-const FEED_TIMEOUT_IN_MILLISECONDS = 90_000;
-const POLL_INTERVAL_IN_MILLISECONDS = 1000;
 
 /**
  * The one member of the plugin's settings component this suite drives.
@@ -71,6 +76,7 @@ afterEach(async () => {
 
 describe('The release wait', () => {
   it('keeps a waiting release out of the status bar count and marks it in the panel', async () => {
+    await waitForUpdateCheck();
     await setReleaseWait(RELEASE_WAIT_COVERING_EVERY_RELEASE_IN_DAYS);
 
     const panel = await pollInObsidian({
@@ -99,12 +105,9 @@ describe('The release wait', () => {
       until: (probe: PanelProbe): boolean => probe.isModalOpen
     });
 
+    await closeUpdateDetails();
     const statusBarText = await evalInObsidian({
       callback({ statusBarSelector }): string {
-        for (const closeEl of document.querySelectorAll('.modal-close-button')) {
-          (closeEl as HTMLElement).click();
-        }
-
         return document.querySelector(statusBarSelector)?.textContent ?? '';
       },
       input: { statusBarSelector: STATUS_BAR_SELECTOR }
@@ -112,7 +115,7 @@ describe('The release wait', () => {
 
     expect(panel.waitingCount).toBe(panel.availableCount);
     expect(statusBarText).toBe('Obsidian: up to date');
-  });
+  }, FEED_TEST_TIMEOUT_IN_MILLISECONDS);
 });
 
 async function setReleaseWait(releaseWaitInDays: number): Promise<void> {

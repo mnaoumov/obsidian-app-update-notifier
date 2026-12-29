@@ -27,6 +27,7 @@ import {
   findChangelogUrl,
   findLatestAndroidVersion,
   findLatestDesktopInstallerVersion,
+  findNewestPublicVersion,
   getReleaseChangelogUrl,
   getReleasePublishedAt,
   GITHUB_RELEASES_URL
@@ -202,11 +203,53 @@ describe('findChangelogPublishedAt', () => {
   });
 });
 
+describe('a first public release of a line, which the feed titles without its patch number', () => {
+  // The real entries of 1.16.2, 2026-12-22.
+  const entries: readonly ChangelogEntry[] = [
+    {
+      /* eslint-disable-next-line camelcase -- JSON Feed names the field `date_published`. */
+      date_published: '2026-12-22T00:00:00Z',
+      title: 'Obsidian 1.16 Desktop (Public)',
+      url: 'https://obsidian.md/changelog/2026-12-22-desktop-v1.16.2/'
+    },
+    {
+      /* eslint-disable-next-line camelcase -- JSON Feed names the field `date_published`. */
+      date_published: '2026-12-21T00:00:00Z',
+      title: 'Obsidian 1.16.2 Desktop (Early access)',
+      url: 'https://obsidian.md/changelog/2026-12-21-desktop-v1.16.2/'
+    }
+  ];
+
+  it('should be found by its URL rather than lost to the early-access entry', () => {
+    expect(findChangelogUrl(entries, '1.16.2', ChangelogPlatform.Desktop, false)).toBe('https://obsidian.md/changelog/2026-12-22-desktop-v1.16.2/');
+    expect(findChangelogPublishedAt(entries, '1.16.2', ChangelogPlatform.Desktop, false)).toBe(Date.parse('2026-12-22T00:00:00Z'));
+  });
+
+  it('should leave the early-access entry to the insider stream', () => {
+    expect(findChangelogUrl(entries, '1.16.2', ChangelogPlatform.Desktop, true)).toBe('https://obsidian.md/changelog/2026-12-21-desktop-v1.16.2/');
+  });
+
+  it('should still name its full version as the newest public one', () => {
+    expect(findNewestPublicVersion(entries, ChangelogPlatform.Desktop)).toBe('1.16.2');
+  });
+});
+
+describe('findNewestPublicVersion', () => {
+  it('should answer per platform and skip early access', () => {
+    expect(findNewestPublicVersion(CHANGELOG_ENTRIES, ChangelogPlatform.Mobile)).toBe('1.13.8');
+    expect(findNewestPublicVersion(CHANGELOG_ENTRIES, ChangelogPlatform.Desktop)).toBe('1.13.7');
+  });
+
+  it('should return null when the feed names none', () => {
+    expect(findNewestPublicVersion([], ChangelogPlatform.Desktop)).toBeNull();
+  });
+});
+
 describe('fetchChangelogEntries', () => {
   it('should read the feed items', async () => {
     mockedRequestUrl.mockResolvedValue(createResponse({ items: CHANGELOG_ENTRIES }));
     await expect(fetchChangelogEntries()).resolves.toEqual(CHANGELOG_ENTRIES);
-    expect(mockedRequestUrl).toHaveBeenCalledWith(CHANGELOG_JSON_URL);
+    expect(mockedRequestUrl).toHaveBeenCalledWith({ throw: false, url: CHANGELOG_JSON_URL });
   });
 
   it('should treat a feed with no items as empty rather than as an error', () => {
@@ -224,7 +267,7 @@ describe('fetchDesktopReleases', () => {
     };
     mockedRequestUrl.mockResolvedValue(createResponse(desktopReleases));
     await expect(fetchDesktopReleases()).resolves.toEqual(desktopReleases);
-    expect(mockedRequestUrl).toHaveBeenCalledWith(DESKTOP_RELEASES_JSON_URL);
+    expect(mockedRequestUrl).toHaveBeenCalledWith({ throw: false, url: DESKTOP_RELEASES_JSON_URL });
   });
 });
 
@@ -232,7 +275,7 @@ describe('fetchGitHubReleases', () => {
   it('should read the releases newest first', async () => {
     mockedRequestUrl.mockResolvedValue(createResponse(RELEASES));
     await expect(fetchGitHubReleases()).resolves.toEqual(RELEASES);
-    expect(mockedRequestUrl).toHaveBeenCalledWith(GITHUB_RELEASES_URL);
+    expect(mockedRequestUrl).toHaveBeenCalledWith({ throw: false, url: GITHUB_RELEASES_URL });
   });
 });
 
@@ -250,5 +293,5 @@ function createRelease(tagName: string, assetNames: readonly string[], body = ''
 }
 
 function createResponse(json: unknown): RequestUrlResponse {
-  return castTo<RequestUrlResponse>({ json });
+  return castTo<RequestUrlResponse>({ json, status: 200 });
 }

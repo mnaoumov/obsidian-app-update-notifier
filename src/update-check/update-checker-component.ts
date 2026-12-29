@@ -9,6 +9,7 @@ import { Platform } from 'obsidian';
 
 import type { PluginSettingsComponent } from '../settings/plugin-settings-component.ts';
 import type { ObsidianMetadata } from '../sources/obsidian-metadata-api.ts';
+import type { GitHubRelease } from '../sources/obsidian-releases-api.ts';
 import type {
   ElectronStatus,
   PlatformSnapshot,
@@ -17,11 +18,17 @@ import type {
 } from './release-streams.ts';
 
 import { appendUpdateActions } from '../display/update-actions.ts';
-import { fetchObsidianMetadata } from '../sources/obsidian-metadata-api.ts';
+import { FeedRequestError } from '../sources/feed-request.ts';
 import {
+  fetchObsidianMetadata,
+  getMirroredReleases
+} from '../sources/obsidian-metadata-api.ts';
+import {
+  ChangelogPlatform,
   fetchChangelogEntries,
   fetchDesktopReleases,
-  fetchGitHubReleases
+  fetchGitHubReleases,
+  findNewestPublicVersion
 } from '../sources/obsidian-releases-api.ts';
 import {
   checkIsInsiderBuild,
@@ -37,6 +44,21 @@ import {
   resolveInstallerStreamStatus
 } from './release-streams.ts';
 import { checkIsReleaseHeld } from './release-wait.ts';
+
+/**
+ * Why the most recent check failed.
+ */
+export interface UpdateCheckFailure {
+  /**
+   * When the check failed, as a millisecond timestamp.
+   */
+  readonly failedAtInMilliseconds: number;
+
+  /**
+   * The reason, as a full sentence. For a feed, it names the feed, its host and the HTTP status.
+   */
+  readonly message: string;
+}
 
 /**
  * What the most recent SUCCESSFUL check found.
@@ -72,6 +94,17 @@ export interface UpdateCheckResult {
   readonly statuses: readonly ReleaseStreamStatus[];
 }
 
+interface GitHubReleasesFailure {
+  readonly error: unknown;
+  readonly releases: null;
+}
+
+type GitHubReleasesOutcome = GitHubReleasesFailure | GitHubReleasesSuccess;
+
+interface GitHubReleasesSuccess {
+  readonly releases: readonly GitHubRelease[];
+}
+
 interface UpdateCheckerComponentConstructorParams {
   readonly app: App;
   readonly pluginNoticeComponent: PluginNoticeComponent;
@@ -87,7 +120,27 @@ const MILLISECONDS_PER_MINUTE = 60_000;
  */
 const TICK_INTERVAL_IN_MILLISECONDS = MILLISECONDS_PER_MINUTE;
 
+/**
+ * The longest a scheduled check stays away from a host that refused it. `GitHub`'s own limit resets
+ * within an hour, and the cap also keeps a wrong local clock from turning a reset time into days.
+ */
+const MAX_REFUSAL_WAIT_IN_MILLISECONDS = 3_600_000;
+
+/**
+ * How much longer each refusal in a row makes the next wait.
+ */
+const REFUSAL_BACKOFF_FACTOR = 2;
+
 export class UpdateCheckerComponent extends ComponentEx {
+  /**
+   * Why the most recent check failed, or `null` when it succeeded or none has run yet.
+   *
+   * @returns The failure.
+   */
+  public get lastFailure(): null | UpdateCheckFailure {
+    return this._lastFailure;
+  }
+
   /**
    * The most recent successful check, or `null` before the first one has succeeded.
    *
@@ -110,11 +163,19 @@ export class UpdateCheckerComponent extends ComponentEx {
   }
 
   private readonly _debugger = getDebugger('app-update-notifier:update-checker');
+  private _lastFailure: null | UpdateCheckFailure = null;
   private _lastResult: null | UpdateCheckResult = null;
   private readonly app: App;
+  private consecutiveRefusalCount = 0;
   private readonly listeners: (() => void)[] = [];
   private readonly pluginNoticeComponent: PluginNoticeComponent;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
+
+  /**
+   * The earliest time a SCHEDULED check may run again after a host refused one. A check the reader asks
+   * for never waits.
+   */
+  private refusalWaitEndInMilliseconds = 0;
 
   public constructor(params: UpdateCheckerComponentConstructorParams) {
     super();
@@ -124,7 +185,8 @@ export class UpdateCheckerComponent extends ComponentEx {
   }
 
   /**
-   * Registers a listener called whenever {@link UpdateCheckerComponent.lastResult} changes.
+   * Registers a listener called whenever {@link UpdateCheckerComponent.lastResult} or
+   * {@link UpdateCheckerComponent.lastFailure} changes.
    *
    * @param listener - The listener.
    */
@@ -144,7 +206,7 @@ export class UpdateCheckerComponent extends ComponentEx {
    */
   public async check(shouldReportFailure = false): Promise<void> {
     try {
-      const feeds = await fetchFeeds();
+      const feeds = await this.fetchFeeds();
       const platform = readPlatformSnapshot();
       const statuses = this.resolveStatuses(feeds, platform);
       const electron = resolveElectronStatus(feeds, platform);
@@ -157,13 +219,23 @@ export class UpdateCheckerComponent extends ComponentEx {
         platform,
         statuses
       };
+      this._lastFailure = null;
+      this.consecutiveRefusalCount = 0;
+      this.refusalWaitEndInMilliseconds = 0;
 
       await this.notifyNewVersions(this._lastResult);
       this.fireResultChanged();
     } catch (error) {
       this._debugger('Update check failed', error);
+      const message = error instanceof Error ? error.message : String(error);
+      this._lastFailure = {
+        failedAtInMilliseconds: Date.now(),
+        message
+      };
+      this.scheduleRetry(error);
+      this.fireResultChanged();
       if (shouldReportFailure) {
-        this.pluginNoticeComponent.showNotice('Could not check for Obsidian updates. See the console for details.');
+        this.pluginNoticeComponent.showNotice(`Could not check for Obsidian updates. ${message}`);
       }
     }
   }
@@ -183,6 +255,43 @@ export class UpdateCheckerComponent extends ComponentEx {
       }),
       TICK_INTERVAL_IN_MILLISECONDS
     ));
+  }
+
+  private async fetchFeeds(): Promise<ReleaseFeeds> {
+    const [changelogEntries, desktopReleases, gitHubReleasesOutcome, metadata] = await Promise.all([
+      fetchChangelogEntries(),
+      fetchDesktopReleases(),
+      fetchGitHubReleasesOutcome(),
+      fetchOptionalMetadata()
+    ]);
+
+    const feeds = {
+      changelogEntries,
+      desktopReleases,
+      metadata
+    };
+
+    if (gitHubReleasesOutcome.releases !== null) {
+      return {
+        ...feeds,
+        gitHubReleases: gitHubReleasesOutcome.releases
+      };
+    }
+
+    this._debugger('Could not read the GitHub releases, so the metadata mirror is tried', gitHubReleasesOutcome.error);
+    const mirroredReleases = getMirroredReleases(metadata, [
+      desktopReleases.latestVersion,
+      findNewestPublicVersion(changelogEntries, ChangelogPlatform.Desktop),
+      findNewestPublicVersion(changelogEntries, ChangelogPlatform.Mobile)
+    ]);
+    if (mirroredReleases === null) {
+      throw gitHubReleasesOutcome.error;
+    }
+
+    return {
+      ...feeds,
+      gitHubReleases: mirroredReleases
+    };
   }
 
   private fireResultChanged(): void {
@@ -231,6 +340,30 @@ export class UpdateCheckerComponent extends ComponentEx {
     return statuses;
   }
 
+  /**
+   * Decides when the next scheduled check may run after a failure.
+   *
+   * Only a refusal waits: 1 minute, then 2, 4 and so on, and at least until the limit resets when the
+   * host says when that is. Asking a host that is over its limit every minute only keeps the shared
+   * address over it. A check that never reached the host keeps the one-minute heartbeat, so an answer
+   * comes soon after the reader is back online.
+   *
+   * @param error - Why the check failed.
+   */
+  private scheduleRetry(error: unknown): void {
+    if (!(error instanceof FeedRequestError) || error.status === null) {
+      this.consecutiveRefusalCount = 0;
+      this.refusalWaitEndInMilliseconds = 0;
+      return;
+    }
+
+    const nowInMilliseconds = Date.now();
+    const backoffInMilliseconds = MILLISECONDS_PER_MINUTE * REFUSAL_BACKOFF_FACTOR ** this.consecutiveRefusalCount;
+    const limitInMilliseconds = (error.retryAtInMilliseconds ?? nowInMilliseconds) - nowInMilliseconds;
+    this.consecutiveRefusalCount++;
+    this.refusalWaitEndInMilliseconds = nowInMilliseconds + Math.min(Math.max(backoffInMilliseconds, limitInMilliseconds), MAX_REFUSAL_WAIT_IN_MILLISECONDS);
+  }
+
   private async tick(): Promise<void> {
     const intervalInMinutes = this.pluginSettingsComponent.settings.checkIntervalInMinutes;
     if (intervalInMinutes === 0) {
@@ -239,6 +372,10 @@ export class UpdateCheckerComponent extends ComponentEx {
 
     const lastResult = this._lastResult;
     if (lastResult && Date.now() - lastResult.checkedAtInMilliseconds < intervalInMinutes * MILLISECONDS_PER_MINUTE) {
+      return;
+    }
+
+    if (Date.now() < this.refusalWaitEndInMilliseconds) {
       return;
     }
 
@@ -314,31 +451,35 @@ function createUpdateNoticeText(status: ReleaseStreamStatus, version: string): s
   }
 }
 
-async function fetchFeeds(): Promise<ReleaseFeeds> {
-  const [changelogEntries, desktopReleases, gitHubReleases, metadata] = await Promise.all([
-    fetchChangelogEntries(),
-    fetchDesktopReleases(),
-    fetchGitHubReleases(),
-    fetchOptionalMetadata()
-  ]);
-
-  return {
-    changelogEntries,
-    desktopReleases,
-    gitHubReleases,
-    metadata
-  };
+/**
+ * Fetches the `GitHub` releases, keeping a failure as a value.
+ *
+ * The one Obsidian feed whose failure does not end the check at once: it is the only one under a
+ * request limit, and the metadata mirror can stand in for it (see `getMirroredReleases`).
+ *
+ * @returns A {@link Promise} resolving to the releases, or to the reason they could not be read.
+ */
+async function fetchGitHubReleasesOutcome(): Promise<GitHubReleasesOutcome> {
+  try {
+    return { releases: await fetchGitHubReleases() };
+  } catch (error) {
+    return {
+      error,
+      releases: null
+    };
+  }
 }
 
 /**
  * Fetches the enrichment feed, treating any failure as "it had nothing to add".
  *
  * ⚠️ Asymmetric on purpose, and the asymmetry is the whole design. The other three feeds are Obsidian's
- * own: a check that cannot read them genuinely does not know the answer, so their rejection propagates
- * and the check reports failure. This one is a third-party mirror that only ever supplies a preferred
- * answer over one the public feeds already give, so its being down must degrade the notice, never the
- * check. Wrapping it here rather than at the call site keeps `Promise.all` above — a `catch` that
- * belongs to one feed should not turn the other three into `allSettled` and lose their failure.
+ * own: a check that cannot read them genuinely does not know the answer, so the check reports failure,
+ * unless this feed can stand in for the `GitHub` one. This one is a third-party mirror that otherwise
+ * only supplies a preferred answer over one the public feeds already give, so its being down must
+ * degrade the notice, never the check. Wrapping it here rather than at the call site keeps `Promise.all`
+ * above — a `catch` that belongs to one feed should not turn the others into `allSettled` and lose
+ * their failure.
  *
  * @returns A {@link Promise} resolving to the metadata, or to `null` when it could not be read.
  */

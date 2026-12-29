@@ -1,12 +1,17 @@
-import {
-  evalInObsidian,
-  pollInObsidian
-} from 'obsidian-integration-testing';
+import { pollInObsidian } from 'obsidian-integration-testing';
 import {
   describe,
   expect,
   it
 } from 'vitest';
+
+import {
+  closeUpdateDetails,
+  FEED_TEST_TIMEOUT_IN_MILLISECONDS,
+  FEED_TIMEOUT_IN_MILLISECONDS,
+  POLL_INTERVAL_IN_MILLISECONDS,
+  waitForUpdateCheck
+} from '../test-helpers/update-check.test.helper.ts';
 
 /*
  * The half of the plugin that only exists on desktop: the installer stream, and the Electron version it
@@ -29,10 +34,6 @@ import {
 
 const PLUGIN_ID = 'app-update-notifier';
 const MODAL_SELECTOR = '.app-update-notifier-details-modal';
-const STATUS_BAR_SELECTOR = '.app-update-notifier-status-bar-item';
-
-const FEED_TIMEOUT_IN_MILLISECONDS = 90_000;
-const POLL_INTERVAL_IN_MILLISECONDS = 1000;
 
 interface InstallerStreamObservations {
   readonly changelogUrl: string;
@@ -49,16 +50,7 @@ interface PanelProbe {
 
 describe('The installer stream on desktop', () => {
   it('reports the installed executable against the newest one that shipped a desktop installer', async () => {
-    await pollInObsidian({
-      input: { statusBarSelector: STATUS_BAR_SELECTOR },
-      intervalInMilliseconds: POLL_INTERVAL_IN_MILLISECONDS,
-      poll({ statusBarSelector }): string {
-        return document.querySelector(statusBarSelector)?.textContent ?? '';
-      },
-      timeoutInMilliseconds: FEED_TIMEOUT_IN_MILLISECONDS,
-      timeoutMessage: 'a check never reached a real answer',
-      until: (statusBarText: string): boolean => statusBarText !== '' && !statusBarText.includes('not checked')
-    });
+    await waitForUpdateCheck();
 
     const panel = await pollInObsidian({
       input: {
@@ -107,14 +99,7 @@ describe('The installer stream on desktop', () => {
       until: (probe: PanelProbe): boolean => probe.isModalOpen
     });
 
-    await evalInObsidian({
-      callback(): void {
-        for (const closeEl of document.querySelectorAll('.modal-close-button')) {
-          (closeEl as HTMLElement).click();
-        }
-      },
-      input: {}
-    });
+    await closeUpdateDetails();
 
     const observations = panel.observations;
     expect(observations).not.toBeNull();
@@ -130,5 +115,5 @@ describe('The installer stream on desktop', () => {
 
     // Electron is reported on desktop, and is the version the feature gate is actually measured against.
     expect(observations?.electronText).toMatch(/Electron: \d+\.\d+\.\d+/);
-  });
+  }, FEED_TEST_TIMEOUT_IN_MILLISECONDS);
 });

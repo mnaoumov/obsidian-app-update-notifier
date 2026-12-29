@@ -4,12 +4,9 @@
  * The four public sources this plugin reads Obsidian's release state from, and the parsing each one
  * needs. Nothing here caches: a check fetches once and hands the payloads to the streams, so a cache
  * would only add a way for two streams to disagree about the same check.
- *
- * `requestUrl` rather than `fetch`, because a plugin's `fetch` is subject to CORS and none of these
- * hosts send the headers that would allow it.
  */
 
-import { requestUrl } from 'obsidian';
+import { requestFeedJson } from './feed-request.ts';
 
 /**
  * Which build a changelog entry describes.
@@ -35,6 +32,9 @@ export interface ChangelogEntry {
   /**
    * The entry title, in the form `Obsidian <version> <Desktop|Mobile> (<Public|Early access>)` — e.g.
    * `Obsidian 1.13.5 Desktop (Early access)`.
+   *
+   * ⚠️ The first public release of a line is titled WITHOUT its patch number: `1.16.2` went public as
+   * `Obsidian 1.16 Desktop (Public)`. Only its {@link ChangelogEntry.url} names the full version.
    */
   readonly title: string;
 
@@ -178,14 +178,15 @@ const ANDROID_ASSET_EXTENSION = '.apk';
  */
 const DESKTOP_INSTALLER_ASSET_EXTENSIONS: readonly string[] = ['.appimage', '.deb', '.dmg', '.exe', '.tar.gz'];
 
+const EARLY_ACCESS_TITLE_SUFFIX = '(Early access)';
+
 /**
  * Fetches Obsidian's changelog JSON Feed.
  *
  * @returns A {@link Promise} resolving to the feed's entries, newest first.
  */
 export async function fetchChangelogEntries(): Promise<ChangelogEntry[]> {
-  const response = await requestUrl(CHANGELOG_JSON_URL);
-  const feed = response.json as ChangelogFeed;
+  const feed = await requestFeedJson('Obsidian changelog', CHANGELOG_JSON_URL) as ChangelogFeed;
   return feed.items ?? [];
 }
 
@@ -195,8 +196,7 @@ export async function fetchChangelogEntries(): Promise<ChangelogEntry[]> {
  * @returns A {@link Promise} resolving to the app and beta channel state.
  */
 export async function fetchDesktopReleases(): Promise<DesktopReleases> {
-  const response = await requestUrl(DESKTOP_RELEASES_JSON_URL);
-  return response.json as DesktopReleases;
+  return await requestFeedJson('Obsidian desktop releases', DESKTOP_RELEASES_JSON_URL) as DesktopReleases;
 }
 
 /**
@@ -205,8 +205,7 @@ export async function fetchDesktopReleases(): Promise<DesktopReleases> {
  * @returns A {@link Promise} resolving to the releases, newest first.
  */
 export async function fetchGitHubReleases(): Promise<GitHubRelease[]> {
-  const response = await requestUrl(GITHUB_RELEASES_URL);
-  return response.json as GitHubRelease[];
+  return await requestFeedJson('GitHub releases', GITHUB_RELEASES_URL) as GitHubRelease[];
 }
 
 /**
@@ -281,6 +280,20 @@ export function findLatestDesktopInstallerVersion(releases: readonly GitHubRelea
 }
 
 /**
+ * Finds the newest version the changelog lists as public for a platform.
+ *
+ * Read from the entry's URL, because the title can lack the patch number (see {@link ChangelogEntry.title}).
+ *
+ * @param entries - The changelog entries, newest first, as returned by {@link fetchChangelogEntries}.
+ * @param platform - Which build's entries to look at.
+ * @returns The bare version, or `null` when the feed names none.
+ */
+export function findNewestPublicVersion(entries: readonly ChangelogEntry[], platform: ChangelogPlatform): null | string {
+  const entry = entries.find((candidate) => candidate.title.includes(` ${platform} `) && !candidate.title.includes(EARLY_ACCESS_TITLE_SUFFIX));
+  return /-v(?<version>\d+\.\d+\.\d+)\/$/.exec(entry?.url ?? '')?.groups?.['version'] ?? null;
+}
+
+/**
  * Reads the changelog URL a release publishes as its entire body.
  *
  * @param releases - The releases, newest first, as returned by {@link fetchGitHubReleases}.
@@ -317,8 +330,13 @@ function findChangelogEntry(
   platform: ChangelogPlatform,
   shouldPreferEarlyAccess: boolean
 ): ChangelogEntry | null {
-  const candidates = entries.filter((entry) => entry.title.includes(` ${version} `) && entry.title.includes(` ${platform} `));
-  const preferred = candidates.find((entry) => entry.title.includes('(Early access)') === shouldPreferEarlyAccess);
+  // By title or by URL: the title can lack the patch number, and some old URLs name another version.
+  const urlEnding = `-${platform.toLowerCase()}-v${version}/`;
+  const candidates = entries.filter((entry) =>
+    (entry.title.includes(` ${version} `) && entry.title.includes(` ${platform} `))
+    || entry.url.endsWith(urlEnding)
+  );
+  const preferred = candidates.find((entry) => entry.title.includes(EARLY_ACCESS_TITLE_SUFFIX) === shouldPreferEarlyAccess);
   const [firstCandidate] = candidates;
   return preferred ?? firstCandidate ?? null;
 }

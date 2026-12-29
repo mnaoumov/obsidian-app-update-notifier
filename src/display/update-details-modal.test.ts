@@ -17,7 +17,10 @@ import type {
   PlatformSnapshot,
   ReleaseStreamStatus
 } from '../update-check/release-streams.ts';
-import type { UpdateCheckResult } from '../update-check/update-checker-component.ts';
+import type {
+  UpdateCheckFailure,
+  UpdateCheckResult
+} from '../update-check/update-checker-component.ts';
 
 import { fetchElectronStableVersions } from '../sources/electron-releases-api.ts';
 import { openGeneralSettings } from '../sources/platform-ex.ts';
@@ -103,6 +106,22 @@ describe('when no check has succeeded', () => {
   it('should say so rather than show an empty panel', async () => {
     const contentEl = await render(null);
     expect(contentEl.textContent).toContain('No check has succeeded yet');
+    expect(contentEl.querySelector('.app-update-notifier-failure')).toBeNull();
+  });
+});
+
+describe('when the most recent check failed', () => {
+  const FAILURE: UpdateCheckFailure = { failedAtInMilliseconds: 0, message: 'GitHub releases (api.github.com) refused the request with HTTP 403.' };
+
+  it('should give the reason when there is no answer yet', async () => {
+    const contentEl = await render(null, 0, FAILURE);
+    expect(contentEl.querySelector('.app-update-notifier-failure')?.textContent).toContain(FAILURE.message);
+  });
+
+  it('should give the reason below the last answer it still has', async () => {
+    const contentEl = await render(createResult([createStatus(ReleaseStreamId.App, true)]), 0, FAILURE);
+    expect(contentEl.querySelector('.app-update-notifier-stream')).not.toBeNull();
+    expect(contentEl.querySelector('.app-update-notifier-failure')?.textContent).toContain(FAILURE.message);
   });
 });
 
@@ -468,8 +487,8 @@ function linkTexts(contentEl: HTMLElement): (null | string)[] {
   return [...contentEl.querySelectorAll('a')].map((link) => link.textContent);
 }
 
-async function render(result: null | UpdateCheckResult, releaseWaitInDays = 0): Promise<HTMLElement> {
-  await showUpdateDetails({ app, releaseWaitInDays, result });
+async function render(result: null | UpdateCheckResult, releaseWaitInDays = 0, failure: null | UpdateCheckFailure = null): Promise<HTMLElement> {
+  await showUpdateDetails({ app, failure, releaseWaitInDays, result });
   if (!openedModal) {
     throw new Error('The modal was never created.');
   }

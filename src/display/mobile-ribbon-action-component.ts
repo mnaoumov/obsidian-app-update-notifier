@@ -158,6 +158,7 @@ export class MobileRibbonActionComponent extends ComponentEx {
       invokeAsyncSafely(async () => {
         await showUpdateDetails({
           app: this.app,
+          failure: this.updateCheckerComponent.lastFailure,
           releaseWaitInDays: this.pluginSettingsComponent.settings.releaseWaitInDays,
           result: this.updateCheckerComponent.lastResult
         });

@@ -203,7 +203,7 @@ describe('the mobile ribbon action', () => {
     ribbon.items[0]?.buttonEl?.dispatchEvent(new MouseEvent('click'));
     await waitForAllAsyncOperations();
 
-    expect(showUpdateDetails).toHaveBeenCalledWith({ app, releaseWaitInDays: 3, result: lastResult });
+    expect(showUpdateDetails).toHaveBeenCalledWith({ app, failure: null, releaseWaitInDays: 3, result: lastResult });
   });
 
   it('should be taken out on unload, and stay out at a later check', () => {
@@ -242,6 +242,7 @@ function createComponent(): MobileRibbonActionComponent {
       addResultListener: (listener: () => void) => {
         resultListeners.push(listener);
       },
+      lastFailure: null,
       get lastResult() {
         return lastResult;
       }

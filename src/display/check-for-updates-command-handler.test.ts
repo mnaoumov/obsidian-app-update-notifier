@@ -22,6 +22,7 @@ vi.mock('./update-details-modal.ts', () => ({
 }));
 
 const check = vi.fn(() => noopAsync());
+const lastFailure = { failedAtInMilliseconds: 0, message: 'offline' };
 const lastResult = { statuses: [] };
 
 let app: AppOriginal;
@@ -50,7 +51,7 @@ describe('CheckForUpdatesCommandHandler', () => {
   it('should show what the check found', async () => {
     await createHandler().execute();
 
-    expect(showUpdateDetails).toHaveBeenCalledWith({ app, releaseWaitInDays: 7, result: lastResult });
+    expect(showUpdateDetails).toHaveBeenCalledWith({ app, failure: lastFailure, releaseWaitInDays: 7, result: lastResult });
   });
 });
 
@@ -59,6 +60,7 @@ function createHandler(): CheckForUpdatesCommandHandler {
     app,
     updateCheckerComponent: castTo<UpdateCheckerComponent>(strictProxy({
       check,
+      lastFailure,
       lastResult,
       releaseWaitInDays: 7
     }))
