@@ -53,14 +53,14 @@
     "eslint-plugin-tsdoc": {
       "minimatch": "^11.0.5"
     },
-    "glob": "^15.0.20",
-    "katex": "^0.19.4",
+    "glob": "^15.0.21",
+    "katex": "^0.19.8",
     "typescript": "6.0.3",
     "parse5": "^8.1.1"
   },
   "dependencies": {
     "@mnaoumov/obsidian-lib": "^15.3.1",
-    "@mnaoumov/typescript-lib": "^4.2.1"
+    "@mnaoumov/typescript-lib": "^4.2.2"
   },
   "devEngines": {
     "runtime": {
@@ -75,8 +75,8 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@mnaoumov/obsidian-dev-toolkit": "^19.6.1",
-    "@mnaoumov/typescript-dev-toolkit": "^18.0.1",
-    "@mnaoumov/typescript-test-toolkit": "^1.2.0",
+    "@mnaoumov/typescript-dev-toolkit": "~18.1.0",
+    "@mnaoumov/typescript-test-toolkit": "^1.2.1",
     "@obsidian-typings/obsidian-public-latest": "^6.69.0",
     "@resvg/resvg-js": "^2.6.2",
     "@total-typescript/ts-reset": "^0.6.1",
@@ -84,7 +84,7 @@
     "@types/node": "^26.6.12",
     "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "astro": "^7.5.4",
+    "astro": "^7.5.8",
     "better-typescript-lib": "^2.12.0",
     "czg": "^1.14.2",
     "eslint": "^10.17.0",
@@ -92,7 +92,7 @@
     "jsdom": "^31.3.0",
     "nano-staged": "^1.0.2",
     "obsidian": "^1.16.0",
-    "obsidian-integration-testing": "^19.1.0",
+    "obsidian-integration-testing": "^19.3.0",
     "obsidian-test-mocks": "^9.1.0",
     "satori": "^0.67.2",
     "satteri": "~0.11.7",

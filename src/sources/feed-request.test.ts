@@ -122,7 +122,7 @@ function mockResponse(response: Partial<RequestUrlResponse>): void {
 }
 
 async function requestAndFail(): Promise<FeedRequestError> {
-  const error: unknown = await requestFeedJson('Some feed', 'https://example.com/feed.json').catch((error_: unknown) => error_);
+  const error: unknown = await requestFeedJson('Some feed', 'https://example.com/feed.json').catch((error_) => error_);
   if (!(error instanceof FeedRequestError)) {
     throw new TypeError('The request did not fail with a FeedRequestError.');
   }
