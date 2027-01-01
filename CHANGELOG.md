@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.4.1
+
+This release has 1 fix. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### Fixed
+
+- **update-check:** keep answering when `GitHub` refuses, and say why a check failed
+
 ## 1.4.0
 
 This release has 1 new feature, 3 fixes and 1 documentation change. 5 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.

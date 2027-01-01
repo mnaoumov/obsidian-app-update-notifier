@@ -1,7 +1,7 @@
 {
   "id": "app-update-notifier",
   "name": "App Update Notifier",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Tells you about a new app, insider (Catalyst) or installer release, even with automatic updates off. It never installs anything.",
   "author": "mnaoumov",
   "authorUrl": "https://github.com/mnaoumov/",
