@@ -6,7 +6,7 @@ That is the gap this plugin fills. It keeps checking whatever that toggle says, 
 
 Read the toggle as this machine currently has it:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Is Obsidian checking for updates?
 ---
@@ -19,7 +19,7 @@ The last line is Obsidian's own setting, read directly. This plugin only ever **
 
 Turn automatic updates off in **Settings -> General**, then run a check:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Check for updates now
 ---

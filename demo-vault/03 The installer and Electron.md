@@ -6,7 +6,7 @@ Obsidian ships as two pieces. The **installer** is the executable you downloaded
 
 Look at the two versions on this machine:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show me the app, the installer and Electron
 ---
@@ -25,7 +25,7 @@ One piece of pedantry worth knowing, because the plugin deliberately does not re
 
 There is no in-app path to a newer installer. You download the current one from Obsidian's site and run it. Your vaults, settings and plugins are untouched — the installer replaces the executable, not your data — but it is a manual step that only happens if somebody tells you it is due. That is the whole reason this stream is watched.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Check for updates now
 ---
@@ -44,14 +44,14 @@ Right now you will most likely see only your own version and nothing about the n
 
 The installer stream is desktop-only, and on mobile it is not shown at all. On desktop you can switch it off if you genuinely do not want to hear about it:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Stop watching the installer
 ---
 await require('/demoSetup.ts').changeSettings(app, { shouldWatchInstallerStream: false });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Watch the installer again
 ---

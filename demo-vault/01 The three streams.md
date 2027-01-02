@@ -4,7 +4,7 @@
 
 Run a check and read the panel while you read this page:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Check for updates now
 ---
