@@ -10,7 +10,7 @@ Obsidian has a setting that turns automatic updates off, and a lot of people use
 
 **Your first success:** the grey rectangle below with a caption on it is a **code button**. **Clicking it runs the code it contains**, and the result appears underneath it. The `</>` toggle beside the caption reveals the source, so you can always read what a button is about to do before you press it. Press this one — it prints what this machine is actually running, read straight out of Obsidian.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show me what this machine is running
 ---
@@ -21,7 +21,7 @@ On desktop you should see four lines, and the interesting thing is that the firs
 
 Now ask the plugin what it has found:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Check for updates now
 ---
@@ -32,7 +32,7 @@ That runs a real check and opens the details panel. It is the same thing the `Ap
 
 If a page leaves a setting somewhere you did not intend, this puts them all back:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Put every setting back to its default
 ---

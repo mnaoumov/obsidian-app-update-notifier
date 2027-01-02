@@ -30,7 +30,7 @@ Every setting the plugin owns, by the key it is stored under in `data.json`, gro
 
 ## Putting them back
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Restore every default
 ---

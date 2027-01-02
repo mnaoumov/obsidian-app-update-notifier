@@ -12,6 +12,7 @@
     "appimage",
     "asar",
     "chromedriver",
+    "codescript",
     "commitlint",
     "contenteditable",
     "domutils",

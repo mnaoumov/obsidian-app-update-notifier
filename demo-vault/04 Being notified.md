@@ -8,7 +8,7 @@ At the bottom of the window the plugin keeps one item. It says **Obsidian: up to
 
 Clicking it opens the details panel: every stream being watched, what is installed against what is published, and a changelog link for each.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Hide the status bar item
 ---
@@ -17,7 +17,7 @@ await require('/demoSetup.ts').changeSettings(app, { shouldShowStatusBarItem: fa
 
 Look at the status bar — the item is gone immediately, without waiting for the next check.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show it again
 ---
@@ -30,14 +30,14 @@ On iOS the item is hidden whatever this setting says, because Obsidian publishes
 
 Mobile Obsidian has no status bar, so there the plugin uses the ribbon instead. While an update is available, the ribbon menu carries an **Obsidian update available** entry that opens the same details panel. Once everything is up to date the entry is removed, not just hidden, so it never sits in the menu saying nothing.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Turn the ribbon action off
 ---
 await require('/demoSetup.ts').changeSettings(app, { shouldShowMobileRibbonAction: false });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Turn it back on
 ---
@@ -71,14 +71,14 @@ Note what it does **not** say. It never tells you that you have no Catalyst, bec
 
 That is easy to describe and hard to see, because by the time you read this the plugin has almost certainly already told you about everything it knows. So this button forgets:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Forget which versions I have been told about
 ---
 await require('/demoSetup.ts').forgetAnnouncedVersions(app);
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Now check again
 ---
@@ -95,14 +95,14 @@ A `.0` release is often followed by a `.1` within days. If you would rather hear
 
 Nothing is hidden from you if you go and look. The details panel still lists a waiting release as an update, with a line saying when its wait ends. A release that no feed dates is never held, because a wait that cannot end would silently become a filter.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Wait a week before announcing a release
 ---
 await require('/demoSetup.ts').changeSettings(app, { releaseWaitInDays: 7 });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show the details panel
 ---
@@ -111,7 +111,7 @@ require('/demoSetup.ts').runUpdateCheckNow(app);
 
 If the newest release is less than a week old, the panel marks it as waiting and the status bar no longer counts it.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Announce releases at once again
 ---
@@ -122,14 +122,14 @@ await require('/demoSetup.ts').changeSettings(app, { releaseWaitInDays: 0 });
 
 By default the plugin checks once an hour, which is what Obsidian's own updater does, plus once when Obsidian starts. You can make it slower, or turn scheduled checks off entirely and use the command when you feel like it — see [05 Settings](<./05 Settings.md>).
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Check only when I ask
 ---
 await require('/demoSetup.ts').changeSettings(app, { checkIntervalInMinutes: 0 });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Back to hourly
 ---
